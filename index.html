@@ -47,7 +47,7 @@
       <div>
         <div class="flex items-center gap-2">
           <span class="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
-          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900">AI จำแนกสินค้า &amp; คำนวณราคาตามเวลา</h1>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900">AI จำแนกสินค้า &amp; คิดเงิน</h1>
         </div>
         <p id="statusText" class="text-xs text-slate-500 mt-0.5">กำลังโหลดโมเดล TensorFlow.js &amp; MobileNet...</p>
       </div>
@@ -85,7 +85,6 @@
           <div class="min-w-0">
             <div id="predStatusNote" class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">ผลทำนายสูงสุด</div>
             <div id="topLabel" class="text-base font-bold text-indigo-700 truncate">-</div>
-            <div id="topPriceRule" class="text-[11px] text-emerald-700 font-medium truncate"></div>
           </div>
           <div class="text-right shrink-0">
             <div id="topPriceValue" class="text-lg font-extrabold text-emerald-600">-</div>
@@ -123,8 +122,8 @@
         </button>
       </div>
 
-      <!-- Confidence Threshold & Simulated Time -->
-      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5 text-xs">
+      <!-- Confidence Threshold -->
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2 text-xs">
         <div class="flex items-center justify-between gap-2">
           <label for="thresholdRange" class="font-semibold text-slate-700">
             เกณฑ์ความมั่นใจขั้นต่ำ: <span id="thresholdLabel" class="text-indigo-700">55%</span>
@@ -133,18 +132,6 @@
         </div>
         <input id="thresholdRange" type="range" min="20" max="90" step="5" value="55"
           class="w-full accent-indigo-600 cursor-pointer" />
-
-        <div class="pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <input id="useSimTimeCheckbox" type="checkbox" class="rounded accent-indigo-600" />
-            <label for="useSimTimeCheckbox" class="font-semibold text-slate-700">จำลองเวลาคำนวณราคา:</label>
-          </div>
-          <div class="flex items-center gap-1.5">
-            <input id="simTimeInput" type="time" value="08:30"
-              class="text-xs text-slate-900 bg-white border border-slate-200 rounded-lg px-2 py-1 outline-none" />
-            <span id="effectiveClockBadge" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-700"></span>
-          </div>
-        </div>
       </div>
 
       <!-- Captured Photos Tray + Searchable Class Picker -->
@@ -299,12 +286,12 @@
       </div>
     </section>
 
-    <!-- Classes & Time-Based Pricing Section -->
+    <!-- Classes & Pricing Section -->
     <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
       <div class="flex items-center justify-between gap-2">
         <div>
-          <h2 class="text-sm font-semibold text-slate-800">สินค้าและราคาตามเวลา (<span id="classTotalCount">0</span>)</h2>
-          <p class="text-[11px] text-slate-400">แก้ราคาหรือช่วงเวลาได้ทันทีโดยไม่ต้องเทรนโมเดลใหม่</p>
+          <h2 class="text-sm font-semibold text-slate-800">สินค้าและราคา (<span id="classTotalCount">0</span>)</h2>
+          <p class="text-[11px] text-slate-400">แก้ราคาได้ทันทีโดยไม่ต้องเทรนโมเดลใหม่</p>
         </div>
         <div class="flex items-center gap-1.5">
           <button id="toggleCollapseAllBtn" type="button"
@@ -333,7 +320,7 @@
   </div>
 
   <script>
-    const DEFAULT_MODEL_URL = 'model.json';
+    const DEFAULT_MODEL_URL = '';
     const MODEL_URL_STORAGE_KEY = 'teachable_mobile_model_url_v1';
 
     const DB_NAME = 'TeachableMobileLightDB';
@@ -358,8 +345,8 @@
     let collapseAllState = false;
 
     let confidenceThreshold = 0.55;
-    let latestPrediction = null; // { classId, name, price, ruleLabel, confidence, isConfident }
-    let cartItems = []; // { classId, name, price, ruleLabel, qty }
+    let latestPrediction = null; // { classId, name, price, confidence, isConfident }
+    let cartItems = []; // { classId, name, price, qty }
 
     const els = {
       statusText: document.getElementById('statusText'),
@@ -373,7 +360,6 @@
       predictionBanner: document.getElementById('predictionBanner'),
       predStatusNote: document.getElementById('predStatusNote'),
       topLabel: document.getElementById('topLabel'),
-      topPriceRule: document.getElementById('topPriceRule'),
       topPriceValue: document.getElementById('topPriceValue'),
       topConfidence: document.getElementById('topConfidence'),
       latestProductName: document.getElementById('latestProductName'),
@@ -384,9 +370,6 @@
       holdSnapBtn: document.getElementById('holdSnapBtn'),
       thresholdRange: document.getElementById('thresholdRange'),
       thresholdLabel: document.getElementById('thresholdLabel'),
-      useSimTimeCheckbox: document.getElementById('useSimTimeCheckbox'),
-      simTimeInput: document.getElementById('simTimeInput'),
-      effectiveClockBadge: document.getElementById('effectiveClockBadge'),
       capturedCount: document.getElementById('capturedCount'),
       clearCapturedBtn: document.getElementById('clearCapturedBtn'),
       capturedTray: document.getElementById('capturedTray'),
@@ -432,85 +415,18 @@
     }
 
     function formatBaht(val) {
-      const num = Number(val) || 0;
+      const num = Math.max(0, Number(val) || 0);
       return `${num.toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} บาท`;
     }
 
-    function getActiveMinutesOfDay() {
-      if (els.useSimTimeCheckbox.checked && els.simTimeInput.value) {
-        const [hh, mm] = els.simTimeInput.value.split(':').map(Number);
-        if (!Number.isNaN(hh) && !Number.isNaN(mm)) {
-          return hh * 60 + mm;
-        }
+    function syncLatestPredictionPrice() {
+      if (!latestPrediction) return;
+      const cls = classes.find((c) => c.id === latestPrediction.classId);
+      if (cls) {
+        latestPrediction.name = cls.name;
+        latestPrediction.price = Math.max(0, Number(cls.basePrice) || 0);
       }
-      const now = new Date();
-      return now.getHours() * 60 + now.getMinutes();
-    }
-
-    function formatMinutesToHHMM(mins) {
-      const norm = ((mins % 1440) + 1440) % 1440;
-      const h = String(Math.floor(norm / 60)).padStart(2, '0');
-      const m = String(norm % 60).padStart(2, '0');
-      return `${h}:${m}`;
-    }
-
-    function parseHHMMToMinutes(str) {
-      if (!str || !str.includes(':')) return null;
-      const [h, m] = str.split(':').map(Number);
-      if (Number.isNaN(h) || Number.isNaN(m)) return null;
-      return h * 60 + m;
-    }
-
-    function isMinuteInWindow(curMin, startMin, endMin) {
-      if (startMin === null || endMin === null) return false;
-      if (startMin === endMin) return true;
-      if (startMin < endMin) {
-        return curMin >= startMin && curMin <= endMin;
-      }
-      // Overnight window (e.g. 20:00 to 04:00)
-      return curMin >= startMin || curMin <= endMin;
-    }
-
-    function getEffectivePriceInfo(cls) {
-      const basePrice = Math.max(0, Number(cls.basePrice) || 0);
-      const curMin = getActiveMinutesOfDay();
-      const rules = Array.isArray(cls.timeRules) ? cls.timeRules : [];
-
-      for (const rule of rules) {
-        if (!rule || rule.enabled === false) continue;
-        const sMin = parseHHMMToMinutes(rule.start);
-        const eMin = parseHHMMToMinutes(rule.end);
-        if (isMinuteInWindow(curMin, sMin, eMin)) {
-          return {
-            price: Math.max(0, Number(rule.price) || 0),
-            ruleLabel: rule.label?.trim() || `ช่วงเวลา ${rule.start}-${rule.end}`,
-            isOverride: true
-          };
-        }
-      }
-
-      return {
-        price: basePrice,
-        ruleLabel: 'ราคาปกติ',
-        isOverride: false
-      };
-    }
-
-    function refreshClockAndPricingDisplay() {
-      const curMin = getActiveMinutesOfDay();
-      const modePrefix = els.useSimTimeCheckbox.checked ? 'จำลอง' : 'เวลาจริง';
-      els.effectiveClockBadge.textContent = `${modePrefix} ${formatMinutesToHHMM(curMin)} น.`;
-
-      if (latestPrediction) {
-        const cls = classes.find((c) => c.id === latestPrediction.classId);
-        if (cls) {
-          const pInfo = getEffectivePriceInfo(cls);
-          latestPrediction.name = cls.name;
-          latestPrediction.price = pInfo.price;
-          latestPrediction.ruleLabel = pInfo.ruleLabel;
-          renderLatestPredictionUI();
-        }
-      }
+      renderLatestPredictionUI();
     }
 
     function getActiveModelUrl() {
@@ -599,8 +515,7 @@
       return {
         id: `class_${Date.now()}_${classCounter}`,
         name: customName || `สินค้าที่ ${classCounter}`,
-        basePrice: Number(basePrice) || 0,
-        timeRules: [],
+        basePrice: Math.max(0, Number(basePrice) || 0),
         samples: [],
         collapsed: collapseAllState
       };
@@ -621,7 +536,7 @@
         els.addPredictedToCartBtn.disabled = true;
       } else {
         els.latestProductName.textContent = latestPrediction.name;
-        els.latestPriceDetail.textContent = `${formatBaht(latestPrediction.price)} (${latestPrediction.ruleLabel}) • มั่นใจ ${pct}%`;
+        els.latestPriceDetail.textContent = `ราคา ${formatBaht(latestPrediction.price)} • มั่นใจ ${pct}%`;
         els.addPredictedToCartBtn.disabled = false;
       }
 
@@ -630,13 +545,11 @@
         if (!latestPrediction.isConfident) {
           els.predStatusNote.textContent = 'ความมั่นใจต่ำกว่าเกณฑ์';
           els.topLabel.textContent = `ไม่แน่ใจ (${latestPrediction.name})`;
-          els.topPriceRule.textContent = 'ลองขยับกล้องหรือถ่ายภาพนิ่ง';
           els.topPriceValue.textContent = '-';
           els.topConfidence.textContent = `${pct}%`;
         } else {
           els.predStatusNote.textContent = 'ผลทำนายสูงสุด';
           els.topLabel.textContent = latestPrediction.name;
-          els.topPriceRule.textContent = latestPrediction.ruleLabel;
           els.topPriceValue.textContent = formatBaht(latestPrediction.price);
           els.topConfidence.textContent = `${pct}%`;
         }
@@ -669,7 +582,7 @@
         row.innerHTML = `
           <div class="min-w-0 flex-1">
             <div class="font-semibold text-slate-800 truncate">${escapeHtml(item.name)}</div>
-            <div class="text-[11px] text-slate-500">${formatBaht(item.price)} • ${escapeHtml(item.ruleLabel)}</div>
+            <div class="text-[11px] text-slate-500">${formatBaht(item.price)} / ชิ้น</div>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
             <button type="button" data-cart-dec="${idx}" class="w-6 h-6 rounded-md bg-white border border-slate-200 font-bold text-slate-700">-</button>
@@ -699,7 +612,7 @@
     function addLatestPredictionToCart() {
       if (!latestPrediction || !latestPrediction.isConfident) return;
       const existing = cartItems.find(
-        (i) => i.classId === latestPrediction.classId && i.price === latestPrediction.price && i.ruleLabel === latestPrediction.ruleLabel
+        (i) => i.classId === latestPrediction.classId && i.price === latestPrediction.price
       );
       if (existing) {
         existing.qty += 1;
@@ -708,7 +621,6 @@
           classId: latestPrediction.classId,
           name: latestPrediction.name,
           price: latestPrediction.price,
-          ruleLabel: latestPrediction.ruleLabel,
           qty: 1
         });
       }
@@ -773,7 +685,6 @@
       const hasPhotos = capturedQueue.length > 0;
 
       filtered.forEach((cls) => {
-        const pInfo = getEffectivePriceInfo(cls);
         const row = document.createElement('div');
         row.className = 'flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2';
 
@@ -781,7 +692,7 @@
         info.className = 'min-w-0 flex-1';
         info.innerHTML = `
           <div class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(cls.name)}</div>
-          <div class="text-[11px] text-slate-500">${formatBaht(pInfo.price)} • มีอยู่แล้ว ${cls.samples.length} ภาพ</div>
+          <div class="text-[11px] text-slate-500">${formatBaht(cls.basePrice)} • มีอยู่แล้ว ${cls.samples.length} ภาพ</div>
         `;
 
         const addBtn = document.createElement('button');
@@ -822,7 +733,6 @@
 
       ranked.forEach(({ cls, score }, rankIndex) => {
         const pct = Math.round(score * 100);
-        const pInfo = getEffectivePriceInfo(cls);
         const barColor = rankIndex === 0 ? 'bg-indigo-600' : 'bg-indigo-400';
         const row = document.createElement('div');
         row.className = 'space-y-1';
@@ -830,7 +740,7 @@
           <div class="flex justify-between text-xs gap-2">
             <span class="font-medium text-slate-700 truncate">
               <span class="text-[11px] font-bold text-slate-400 mr-1">#${rankIndex + 1}</span>
-              ${escapeHtml(cls.name)} <span class="text-[11px] text-emerald-700 font-semibold">(${formatBaht(pInfo.price)})</span>
+              ${escapeHtml(cls.name)} <span class="text-[11px] text-emerald-700 font-semibold">(${formatBaht(cls.basePrice)})</span>
             </span>
             <span class="font-semibold text-slate-900 shrink-0">${pct}%</span>
           </div>
@@ -870,8 +780,6 @@
       visibleClasses.forEach((cls) => {
         const realIndex = classes.findIndex((c) => c.id === cls.id);
         const isCollapsed = Boolean(cls.collapsed);
-        const pInfo = getEffectivePriceInfo(cls);
-        const rules = Array.isArray(cls.timeRules) ? cls.timeRules : [];
 
         const thumbsHtml = cls.samples.length
           ? cls.samples.map((s, sIdx) => `
@@ -886,39 +794,6 @@
             `).join('')
           : `<div class="text-[11px] text-slate-400 py-1">ยังไม่มีภาพตัวอย่างในกลุ่มนี้</div>`;
 
-        const rulesHtml = rules.length
-          ? rules.map((r, rIdx) => `
-              <div class="bg-white border border-slate-200 rounded-lg p-2 space-y-1.5 text-[11px]">
-                <div class="flex items-center justify-between gap-2">
-                  <label class="flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
-                    <input type="checkbox" data-rule-enabled="${rIdx}" ${r.enabled !== false ? 'checked' : ''} class="rounded accent-indigo-600" />
-                    <span>เปิดใช้กฎช่วงเวลา</span>
-                  </label>
-                  <button type="button" data-rule-del="${rIdx}" class="text-rose-600 hover:underline font-medium">ลบกฎ</button>
-                </div>
-                <div class="grid grid-cols-3 gap-1.5">
-                  <div>
-                    <span class="text-[10px] text-slate-400 block">เริ่ม</span>
-                    <input type="time" value="${escapeHtml(r.start || '06:00')}" data-rule-start="${rIdx}"
-                      class="w-full border border-slate-200 rounded px-1.5 py-1 text-slate-900" />
-                  </div>
-                  <div>
-                    <span class="text-[10px] text-slate-400 block">ถึง</span>
-                    <input type="time" value="${escapeHtml(r.end || '10:00')}" data-rule-end="${rIdx}"
-                      class="w-full border border-slate-200 rounded px-1.5 py-1 text-slate-900" />
-                  </div>
-                  <div>
-                    <span class="text-[10px] text-slate-400 block">ราคาช่วงนี้ (฿)</span>
-                    <input type="number" min="0" step="any" value="${Number(r.price ?? cls.basePrice ?? 0)}" data-rule-price="${rIdx}"
-                      class="w-full border border-slate-200 rounded px-1.5 py-1 text-slate-900 font-semibold" />
-                  </div>
-                </div>
-                <input type="text" placeholder="ป้ายกำกับ เช่น ราคาเช้า / ลดเย็น" value="${escapeHtml(r.label || '')}" data-rule-label="${rIdx}"
-                  class="w-full border border-slate-200 rounded px-2 py-1 text-slate-800" />
-              </div>
-            `).join('')
-          : `<div class="text-[11px] text-slate-400">ไม่มีกฎราคาตามเวลา — ใช้ราคาปกติ ${formatBaht(cls.basePrice)}</div>`;
-
         const card = document.createElement('div');
         card.className = 'bg-slate-50/80 border border-slate-200 rounded-xl p-3 space-y-2.5';
 
@@ -930,8 +805,8 @@
             </button>
             <input type="text" value="${escapeHtml(cls.name)}" data-rename-id="${cls.id}" placeholder="ชื่อสินค้า"
               class="flex-1 min-w-0 text-xs sm:text-sm font-semibold text-slate-900 bg-white focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-lg px-2.5 py-1.5 outline-none transition" />
-            <span class="text-[11px] font-bold px-2 py-1 rounded-lg ${pInfo.isOverride ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'} shrink-0">
-              ${formatBaht(pInfo.price)}
+            <span class="text-[11px] font-bold px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+              ${formatBaht(cls.basePrice)}
             </span>
             <span class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-white text-slate-600 border border-slate-200 shrink-0">
               ${cls.samples.length} รูป
@@ -945,26 +820,12 @@
           </div>
 
           <div data-card-body="${cls.id}" class="${isCollapsed ? 'hidden' : 'space-y-2.5 pt-2 border-t border-slate-200/70'}">
-            <!-- Base Price Editor -->
             <div class="flex items-center justify-between gap-2 text-xs">
-              <label class="font-medium text-slate-700">ราคาปกติ (บาท):</label>
+              <label class="font-medium text-slate-700">ราคาสินค้า (บาท):</label>
               <input type="number" min="0" step="any" value="${Number(cls.basePrice ?? 0)}" data-price-id="${cls.id}"
                 class="w-28 text-right font-semibold text-slate-900 bg-white border border-slate-200 focus:border-indigo-500 rounded-lg px-2.5 py-1 outline-none" />
             </div>
 
-            <!-- Time-Based Pricing Rules -->
-            <div class="space-y-1.5">
-              <div class="flex items-center justify-between">
-                <span class="text-[11px] font-semibold text-slate-700">กฎราคาตามช่วงเวลา</span>
-                <button type="button" data-add-rule="${cls.id}"
-                  class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200">
-                  + เพิ่มช่วงเวลา
-                </button>
-              </div>
-              <div class="space-y-1.5">${rulesHtml}</div>
-            </div>
-
-            <!-- Upload & Samples -->
             <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60">
               <span class="text-[11px] text-slate-500 truncate">อัปโหลดไฟล์หรือลบรูปตัวอย่าง:</span>
               <label class="cursor-pointer shrink-0">
@@ -992,89 +853,14 @@
           cls.name = e.target.value.trim() || `สินค้าที่ ${(realIndex >= 0 ? realIndex : 0) + 1}`;
           renderConfidenceBars();
           renderAssignClassSearchResults();
-          refreshClockAndPricingDisplay();
+          syncLatestPredictionPrice();
         });
 
         card.querySelector(`[data-price-id="${cls.id}"]`).addEventListener('input', (e) => {
           cls.basePrice = Math.max(0, Number(e.target.value) || 0);
-          refreshClockAndPricingDisplay();
+          syncLatestPredictionPrice();
           renderConfidenceBars();
           renderAssignClassSearchResults();
-        });
-
-        const addRuleBtn = card.querySelector(`[data-add-rule="${cls.id}"]`);
-        if (addRuleBtn) {
-          addRuleBtn.addEventListener('click', () => {
-            cls.timeRules.push({
-              start: '06:00',
-              end: '10:00',
-              price: cls.basePrice,
-              label: 'ราคาช่วงเช้า',
-              enabled: true
-            });
-            renderClasses();
-            refreshClockAndPricingDisplay();
-          });
-        }
-
-        card.querySelectorAll('[data-rule-enabled]').forEach((cb) => {
-          cb.addEventListener('change', (e) => {
-            const rIdx = Number(cb.getAttribute('data-rule-enabled'));
-            if (cls.timeRules[rIdx]) {
-              cls.timeRules[rIdx].enabled = e.target.checked;
-              renderClasses();
-              refreshClockAndPricingDisplay();
-            }
-          });
-        });
-
-        card.querySelectorAll('[data-rule-start]').forEach((inp) => {
-          inp.addEventListener('input', (e) => {
-            const rIdx = Number(inp.getAttribute('data-rule-start'));
-            if (cls.timeRules[rIdx]) {
-              cls.timeRules[rIdx].start = e.target.value;
-              refreshClockAndPricingDisplay();
-            }
-          });
-        });
-
-        card.querySelectorAll('[data-rule-end]').forEach((inp) => {
-          inp.addEventListener('input', (e) => {
-            const rIdx = Number(inp.getAttribute('data-rule-end'));
-            if (cls.timeRules[rIdx]) {
-              cls.timeRules[rIdx].end = e.target.value;
-              refreshClockAndPricingDisplay();
-            }
-          });
-        });
-
-        card.querySelectorAll('[data-rule-price]').forEach((inp) => {
-          inp.addEventListener('input', (e) => {
-            const rIdx = Number(inp.getAttribute('data-rule-price'));
-            if (cls.timeRules[rIdx]) {
-              cls.timeRules[rIdx].price = Math.max(0, Number(e.target.value) || 0);
-              refreshClockAndPricingDisplay();
-            }
-          });
-        });
-
-        card.querySelectorAll('[data-rule-label]').forEach((inp) => {
-          inp.addEventListener('input', (e) => {
-            const rIdx = Number(inp.getAttribute('data-rule-label'));
-            if (cls.timeRules[rIdx]) {
-              cls.timeRules[rIdx].label = e.target.value;
-              refreshClockAndPricingDisplay();
-            }
-          });
-        });
-
-        card.querySelectorAll('[data-rule-del]').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const rIdx = Number(btn.getAttribute('data-rule-del'));
-            cls.timeRules.splice(rIdx, 1);
-            renderClasses();
-            refreshClockAndPricingDisplay();
-          });
         });
 
         const delClassBtn = card.querySelector(`[data-delete-class="${cls.id}"]`);
@@ -1347,13 +1133,12 @@
       const bestId = result.label;
       const bestCls = classes.find((c) => c.id === bestId);
       const bestScore = Number((result.confidences && result.confidences[bestId]) || 0);
-      const pInfo = bestCls ? getEffectivePriceInfo(bestCls) : { price: 0, ruleLabel: '-' };
+      const price = bestCls ? Math.max(0, Number(bestCls.basePrice) || 0) : 0;
 
       latestPrediction = {
         classId: bestId,
         name: bestCls ? bestCls.name : bestId,
-        price: pInfo.price,
-        ruleLabel: pInfo.ruleLabel,
+        price,
         confidence: bestScore,
         isConfident: bestScore >= confidenceThreshold
       };
@@ -1393,13 +1178,12 @@
 
     function buildSerializablePayload(omitThumbnails = false) {
       return {
-        version: 3,
+        version: 4,
         savedAt: new Date().toISOString(),
         classes: classes.map((c) => ({
           id: c.id,
           name: c.name,
-          basePrice: Number(c.basePrice) || 0,
-          timeRules: Array.isArray(c.timeRules) ? c.timeRules : [],
+          basePrice: Math.max(0, Number(c.basePrice) || 0),
           samples: c.samples.map((s) => ({
             dataUrl: omitThumbnails ? '' : s.dataUrl,
             embedding: s.embedding
@@ -1415,8 +1199,7 @@
       classes = payload.classes.map((c, idx) => ({
         id: c.id || `class_loaded_${idx}_${Date.now()}`,
         name: c.name || `สินค้าที่ ${idx + 1}`,
-        basePrice: Number(c.basePrice ?? c.price ?? 0) || 0,
-        timeRules: Array.isArray(c.timeRules) ? c.timeRules : [],
+        basePrice: Math.max(0, Number(c.basePrice ?? c.price ?? 0) || 0),
         samples: Array.isArray(c.samples) ? c.samples : [],
         collapsed: payload.classes.length > 4
       }));
@@ -1582,20 +1365,6 @@
         }
       });
 
-      els.useSimTimeCheckbox.addEventListener('change', () => {
-        refreshClockAndPricingDisplay();
-        renderClasses();
-        renderConfidenceBars();
-      });
-
-      els.simTimeInput.addEventListener('input', () => {
-        if (els.useSimTimeCheckbox.checked) {
-          refreshClockAndPricingDisplay();
-          renderClasses();
-          renderConfidenceBars();
-        }
-      });
-
       els.addPredictedToCartBtn.addEventListener('click', () => {
         addLatestPredictionToCart();
       });
@@ -1732,18 +1501,11 @@
         createClassItem('สินค้าที่ 2', 35)
       ];
       bindGlobalEvents();
-      refreshClockAndPricingDisplay();
       renderClasses();
       renderCapturedTray();
       renderConfidenceBars();
       renderCart();
       updateBadge();
-
-      setInterval(() => {
-        if (!els.useSimTimeCheckbox.checked) {
-          refreshClockAndPricingDisplay();
-        }
-      }, 30000);
 
       const activeUrl = getActiveModelUrl();
       if (activeUrl) {
