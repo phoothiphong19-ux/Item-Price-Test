@@ -1,0 +1,1790 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Smart Retail Classifier &amp; Price Calculator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/knn-classifier@1.2.4"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Thai", sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      overscroll-behavior-y: contain;
+    }
+    .hold-btn {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .mirror-video {
+      transform: scaleX(-1);
+    }
+    .thumb-strip::-webkit-scrollbar,
+    .thin-scroll::-webkit-scrollbar {
+      height: 5px;
+      width: 5px;
+    }
+    .thumb-strip::-webkit-scrollbar-thumb,
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 pb-14">
+  <div class="max-w-xl mx-auto px-4 pt-4 space-y-4">
+
+    <!-- Header -->
+    <header class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900">AI จำแนกสินค้า &amp; คำนวณราคาตามเวลา</h1>
+        </div>
+        <p id="statusText" class="text-xs text-slate-500 mt-0.5">กำลังโหลดโมเดล TensorFlow.js &amp; MobileNet...</p>
+      </div>
+      <span id="modelBadge" class="shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+        กำลังเตรียมพร้อม
+      </span>
+    </header>
+
+    <!-- Camera & Prediction Card -->
+    <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-sm font-semibold text-slate-800">กล้องและระบบทำนายราคา</h2>
+        <div class="flex items-center gap-1.5">
+          <button id="toggleCameraBtn" type="button"
+            class="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition">
+            เปิด/ปิดกล้อง
+          </button>
+          <button id="flipCameraBtn" type="button"
+            class="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition">
+            สลับกล้อง
+          </button>
+        </div>
+      </div>
+
+      <div class="relative w-full aspect-[4/3] bg-slate-100 rounded-xl overflow-hidden border border-slate-200 flex items-center justify-center">
+        <video id="webcam" autoplay playsinline muted class="w-full h-full object-cover mirror-video hidden"></video>
+        <canvas id="captureCanvas" class="hidden"></canvas>
+
+        <div id="cameraPlaceholder" class="text-center px-4 space-y-2">
+          <p class="text-sm font-medium text-slate-600">ยังไม่ได้เปิดกล้อง</p>
+          <p id="cameraHint" class="text-xs text-slate-400">กด "เปิด/ปิดกล้อง" เพื่อถ่ายภาพนิ่งทำนาย เก็บภาพเทรน หรือเปิดโหมดทำนายสด</p>
+        </div>
+
+        <div id="predictionBanner" class="hidden absolute bottom-3 left-3 right-3 bg-white/95 backdrop-blur border border-slate-200 shadow-md rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div id="predStatusNote" class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">ผลทำนายสูงสุด</div>
+            <div id="topLabel" class="text-base font-bold text-indigo-700 truncate">-</div>
+            <div id="topPriceRule" class="text-[11px] text-emerald-700 font-medium truncate"></div>
+          </div>
+          <div class="text-right shrink-0">
+            <div id="topPriceValue" class="text-lg font-extrabold text-emerald-600">-</div>
+            <div id="topConfidence" class="text-xs font-bold text-slate-600">0%</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active Prediction Result Bar & Add to Cart -->
+      <div id="activeResultCard" class="bg-indigo-50/60 border border-indigo-100 rounded-xl p-3 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-[11px] font-semibold text-indigo-600">รายการล่าสุดที่ตรวจพบ</div>
+          <div id="latestProductName" class="text-sm font-bold text-slate-900 truncate">ยังไม่มีผลทำนาย</div>
+          <div id="latestPriceDetail" class="text-xs text-slate-600">ราคา: -</div>
+        </div>
+        <button id="addPredictedToCartBtn" type="button" disabled
+          class="shrink-0 text-xs font-semibold px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white shadow-sm transition">
+          + ลงบิล
+        </button>
+      </div>
+
+      <!-- Snapshot Predict & Capture Controls -->
+      <div class="grid grid-cols-3 gap-2">
+        <button id="snapshotPredictBtn" type="button"
+          class="py-2.5 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-xs font-semibold shadow-sm transition">
+          ถ่ายนิ่งแล้วทำนาย
+        </button>
+        <button id="snapPhotoBtn" type="button"
+          class="py-2.5 px-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-semibold shadow-sm transition">
+          ถ่ายเก็บ (1 รูป)
+        </button>
+        <button id="holdSnapBtn" type="button"
+          class="hold-btn py-2.5 px-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 active:bg-violet-800 text-white text-xs font-semibold shadow-sm transition">
+          กดค้างถ่ายต่อเนื่อง
+        </button>
+      </div>
+
+      <!-- Confidence Threshold & Simulated Time -->
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <label for="thresholdRange" class="font-semibold text-slate-700">
+            เกณฑ์ความมั่นใจขั้นต่ำ: <span id="thresholdLabel" class="text-indigo-700">55%</span>
+          </label>
+          <span class="text-[11px] text-slate-400">ต่ำกว่านี้จะเตือนให้ถ่ายใหม่</span>
+        </div>
+        <input id="thresholdRange" type="range" min="20" max="90" step="5" value="55"
+          class="w-full accent-indigo-600 cursor-pointer" />
+
+        <div class="pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <input id="useSimTimeCheckbox" type="checkbox" class="rounded accent-indigo-600" />
+            <label for="useSimTimeCheckbox" class="font-semibold text-slate-700">จำลองเวลาคำนวณราคา:</label>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <input id="simTimeInput" type="time" value="08:30"
+              class="text-xs text-slate-900 bg-white border border-slate-200 rounded-lg px-2 py-1 outline-none" />
+            <span id="effectiveClockBadge" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-700"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Captured Photos Tray + Searchable Class Picker -->
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="text-xs font-semibold text-slate-800">
+            ถาดรูปที่ถ่ายสำหรับเทรน (<span id="capturedCount">0</span> รูป)
+          </div>
+          <button id="clearCapturedBtn" type="button"
+            class="text-[11px] font-medium text-rose-600 hover:text-rose-700 underline">
+            ล้างรูปที่ถ่าย
+          </button>
+        </div>
+
+        <div id="capturedTray" class="thumb-strip flex items-center gap-2 overflow-x-auto pb-1 min-h-[60px]">
+          <div class="text-xs text-slate-400">ยังไม่มีรูปในถาด — กด "ถ่ายเก็บ (1 รูป)" หรือ "กดค้างถ่ายต่อเนื่อง"</div>
+        </div>
+
+        <div class="space-y-2 pt-2 border-t border-slate-200/80">
+          <div class="flex items-center justify-between gap-2">
+            <label for="assignSearchInput" class="text-[11px] font-semibold text-slate-700">
+              ค้นหาสินค้าเพื่อเพิ่มรูปในถาดทั้งหมดเข้ากลุ่ม:
+            </label>
+            <span id="assignMatchCount" class="text-[11px] text-slate-400"></span>
+          </div>
+
+          <div class="relative flex items-center">
+            <input id="assignSearchInput" type="search" placeholder="พิมพ์ชื่อสินค้าหรือราคา..."
+              class="w-full text-xs text-slate-900 bg-white border border-slate-200 focus:border-indigo-500 rounded-xl pl-3 pr-14 py-2 outline-none transition" />
+            <button id="clearAssignSearchBtn" type="button"
+              class="hidden absolute right-2 text-[11px] font-medium text-slate-500 hover:text-slate-800 px-2 py-0.5 rounded bg-slate-100">
+              ล้าง
+            </button>
+          </div>
+
+          <div id="assignClassResults" class="thin-scroll max-h-36 overflow-y-auto space-y-1.5 pr-0.5"></div>
+        </div>
+      </div>
+
+      <!-- Top 3 Confidence Bars -->
+      <div id="confidenceList" class="space-y-2 pt-1"></div>
+
+      <!-- Live Mode Toggle & Test With Uploaded Image -->
+      <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+        <label class="flex-1 min-w-[160px] cursor-pointer">
+          <input id="testImageInput" type="file" accept="image/*" class="hidden" />
+          <div class="w-full text-center text-xs font-semibold py-2.5 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 transition">
+            ทดสอบด้วยรูปภาพจากเครื่อง
+          </div>
+        </label>
+        <button id="toggleLivePredictBtn" type="button"
+          class="text-xs font-semibold py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition">
+          เริ่มทำนายสด
+        </button>
+      </div>
+
+      <div id="testImagePreviewBox" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex items-center gap-3">
+        <img id="testImagePreview" alt="ภาพทดสอบ" class="w-16 h-16 object-cover rounded-lg border border-slate-200 shrink-0" />
+        <div class="text-xs space-y-0.5 min-w-0">
+          <div class="font-semibold text-slate-800">ผลทดสอบจากรูปภาพ:</div>
+          <div id="testImageResult" class="text-indigo-700 font-bold truncate">-</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- POS / Cart Section -->
+    <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-sm font-semibold text-slate-800">รายการคิดเงิน (บิลปัจจุบัน)</h2>
+        <button id="clearCartBtn" type="button"
+          class="text-[11px] font-medium text-rose-600 hover:text-rose-700 underline">
+          ล้างบิล
+        </button>
+      </div>
+
+      <div id="cartItemsContainer" class="thin-scroll max-h-44 overflow-y-auto space-y-1.5">
+        <div class="text-xs text-slate-400 text-center py-3 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+          ยังไม่มีรายการในบิล — ทำนายสินค้าแล้วกด "+ ลงบิล"
+        </div>
+      </div>
+
+      <div class="pt-2.5 border-t border-slate-200 flex items-center justify-between">
+        <span class="text-xs font-semibold text-slate-600">ยอดรวมทั้งหมด (<span id="cartQtyCount">0</span> ชิ้น)</span>
+        <span id="cartTotalPrice" class="text-lg font-extrabold text-emerald-600">0.00 บาท</span>
+      </div>
+    </section>
+
+    <!-- Training & Save/Load Model Card -->
+    <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+      <h2 class="text-sm font-semibold text-slate-800">ฝึกสอน และบันทึก/โหลดโมเดล</h2>
+
+      <button id="trainBtn" type="button"
+        class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold text-sm shadow-sm transition">
+        ฝึกสอนโมเดล (KNN)
+      </button>
+
+      <!-- Auto-Load From URL -->
+      <div class="pt-2 border-t border-slate-100 space-y-2">
+        <label for="modelUrlInput" class="block text-xs font-semibold text-slate-700">
+          URL ไฟล์โมเดล (.json) สำหรับโหลดอัตโนมัติตอนเปิดเว็บ
+        </label>
+        <div class="flex gap-2">
+          <input id="modelUrlInput" type="url" placeholder="https://example.com/model.json หรือ ./model.json"
+            class="flex-1 text-xs text-slate-900 bg-slate-50 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl px-3 py-2 outline-none transition" />
+          <button id="saveAndLoadUrlBtn" type="button"
+            class="shrink-0 text-xs font-semibold px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition">
+            บันทึก URL และโหลด
+          </button>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] text-slate-400">หากตั้งค่าไว้ ระบบจะดึงโมเดลจากลิงก์นี้ให้อัตโนมัติเมื่อเปิดหน้าเว็บ</span>
+          <button id="clearUrlBtn" type="button"
+            class="text-[11px] font-medium text-slate-500 hover:text-rose-600 underline shrink-0 ml-2">
+            ล้าง URL
+          </button>
+        </div>
+      </div>
+
+      <!-- Export Lite Option -->
+      <label class="flex items-center gap-2 pt-1 text-xs text-slate-700 cursor-pointer">
+        <input id="omitThumbnailsExportCheckbox" type="checkbox" class="rounded accent-indigo-600" />
+        <span>ไม่แนบรูปย่อตอนดาวน์โหลดไฟล์ .json (ช่วยให้ไฟล์เล็กลงและโหลดไวขึ้น)</span>
+      </label>
+
+      <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
+        <button id="saveBrowserBtn" type="button"
+          class="py-2.5 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition">
+          บันทึกในเบราว์เซอร์
+        </button>
+        <button id="loadBrowserBtn" type="button"
+          class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold transition">
+          โหลดจากเบราว์เซอร์
+        </button>
+        <button id="exportJsonBtn" type="button"
+          class="py-2.5 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold transition">
+          ดาวน์โหลดไฟล์ (.json)
+        </button>
+        <label class="cursor-pointer">
+          <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
+          <div class="w-full text-center py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold transition">
+            นำเข้าไฟล์ (.json)
+          </div>
+        </label>
+      </div>
+
+      <div class="flex items-center justify-between pt-1 border-t border-slate-100">
+        <span id="storageInfo" class="text-[11px] text-slate-500">ใช้ IndexedDB สำหรับเก็บข้อมูลในเบราว์เซอร์</span>
+        <button id="clearSavedBtn" type="button"
+          class="text-[11px] font-medium text-rose-600 hover:text-rose-700 underline">
+          ล้างข้อมูลที่บันทึก
+        </button>
+      </div>
+    </section>
+
+    <!-- Classes & Time-Based Pricing Section -->
+    <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-800">สินค้าและราคาตามเวลา (<span id="classTotalCount">0</span>)</h2>
+          <p class="text-[11px] text-slate-400">แก้ราคาหรือช่วงเวลาได้ทันทีโดยไม่ต้องเทรนโมเดลใหม่</p>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="toggleCollapseAllBtn" type="button"
+            class="text-xs font-medium px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition">
+            ย่อ/ขยายทั้งหมด
+          </button>
+          <button id="addClassBtn" type="button"
+            class="text-xs font-semibold px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+            + เพิ่มสินค้า
+          </button>
+        </div>
+      </div>
+
+      <div class="relative flex items-center">
+        <input id="classFilterInput" type="search" placeholder="ค้นหาชื่อสินค้าหรือราคา..."
+          class="w-full text-xs text-slate-900 bg-slate-50 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl pl-3 pr-14 py-2 outline-none transition" />
+        <button id="clearClassFilterBtn" type="button"
+          class="hidden absolute right-2 text-[11px] font-medium text-slate-500 hover:text-slate-800 px-2 py-0.5 rounded bg-slate-100">
+          ล้าง
+        </button>
+      </div>
+
+      <div id="classesContainer" class="thin-scroll max-h-[480px] overflow-y-auto space-y-2.5 pr-0.5"></div>
+    </section>
+
+  </div>
+
+  <script>
+    const DEFAULT_MODEL_URL = 'model.json';
+    const MODEL_URL_STORAGE_KEY = 'teachable_mobile_model_url_v1';
+
+    const DB_NAME = 'TeachableMobileLightDB';
+    const DB_VERSION = 1;
+    const STORE_NAME = 'models';
+    const MODEL_RECORD_ID = 'active_model';
+
+    let mobilenetModel = null;
+    let classifier = null;
+    let isModelReady = false;
+    let isTrained = false;
+    let isPredicting = false;
+    let predictTimer = null;
+
+    let stream = null;
+    let facingMode = 'environment';
+    let holdInterval = null;
+
+    let capturedQueue = [];
+    let classes = [];
+    let classCounter = 0;
+    let collapseAllState = false;
+
+    let confidenceThreshold = 0.55;
+    let latestPrediction = null; // { classId, name, price, ruleLabel, confidence, isConfident }
+    let cartItems = []; // { classId, name, price, ruleLabel, qty }
+
+    const els = {
+      statusText: document.getElementById('statusText'),
+      modelBadge: document.getElementById('modelBadge'),
+      toggleCameraBtn: document.getElementById('toggleCameraBtn'),
+      flipCameraBtn: document.getElementById('flipCameraBtn'),
+      webcam: document.getElementById('webcam'),
+      captureCanvas: document.getElementById('captureCanvas'),
+      cameraPlaceholder: document.getElementById('cameraPlaceholder'),
+      cameraHint: document.getElementById('cameraHint'),
+      predictionBanner: document.getElementById('predictionBanner'),
+      predStatusNote: document.getElementById('predStatusNote'),
+      topLabel: document.getElementById('topLabel'),
+      topPriceRule: document.getElementById('topPriceRule'),
+      topPriceValue: document.getElementById('topPriceValue'),
+      topConfidence: document.getElementById('topConfidence'),
+      latestProductName: document.getElementById('latestProductName'),
+      latestPriceDetail: document.getElementById('latestPriceDetail'),
+      addPredictedToCartBtn: document.getElementById('addPredictedToCartBtn'),
+      snapshotPredictBtn: document.getElementById('snapshotPredictBtn'),
+      snapPhotoBtn: document.getElementById('snapPhotoBtn'),
+      holdSnapBtn: document.getElementById('holdSnapBtn'),
+      thresholdRange: document.getElementById('thresholdRange'),
+      thresholdLabel: document.getElementById('thresholdLabel'),
+      useSimTimeCheckbox: document.getElementById('useSimTimeCheckbox'),
+      simTimeInput: document.getElementById('simTimeInput'),
+      effectiveClockBadge: document.getElementById('effectiveClockBadge'),
+      capturedCount: document.getElementById('capturedCount'),
+      clearCapturedBtn: document.getElementById('clearCapturedBtn'),
+      capturedTray: document.getElementById('capturedTray'),
+      assignSearchInput: document.getElementById('assignSearchInput'),
+      clearAssignSearchBtn: document.getElementById('clearAssignSearchBtn'),
+      assignMatchCount: document.getElementById('assignMatchCount'),
+      assignClassResults: document.getElementById('assignClassResults'),
+      confidenceList: document.getElementById('confidenceList'),
+      testImageInput: document.getElementById('testImageInput'),
+      toggleLivePredictBtn: document.getElementById('toggleLivePredictBtn'),
+      testImagePreviewBox: document.getElementById('testImagePreviewBox'),
+      testImagePreview: document.getElementById('testImagePreview'),
+      testImageResult: document.getElementById('testImageResult'),
+      cartItemsContainer: document.getElementById('cartItemsContainer'),
+      clearCartBtn: document.getElementById('clearCartBtn'),
+      cartQtyCount: document.getElementById('cartQtyCount'),
+      cartTotalPrice: document.getElementById('cartTotalPrice'),
+      classTotalCount: document.getElementById('classTotalCount'),
+      toggleCollapseAllBtn: document.getElementById('toggleCollapseAllBtn'),
+      classFilterInput: document.getElementById('classFilterInput'),
+      clearClassFilterBtn: document.getElementById('clearClassFilterBtn'),
+      addClassBtn: document.getElementById('addClassBtn'),
+      classesContainer: document.getElementById('classesContainer'),
+      trainBtn: document.getElementById('trainBtn'),
+      modelUrlInput: document.getElementById('modelUrlInput'),
+      saveAndLoadUrlBtn: document.getElementById('saveAndLoadUrlBtn'),
+      clearUrlBtn: document.getElementById('clearUrlBtn'),
+      omitThumbnailsExportCheckbox: document.getElementById('omitThumbnailsExportCheckbox'),
+      saveBrowserBtn: document.getElementById('saveBrowserBtn'),
+      loadBrowserBtn: document.getElementById('loadBrowserBtn'),
+      exportJsonBtn: document.getElementById('exportJsonBtn'),
+      importJsonInput: document.getElementById('importJsonInput'),
+      clearSavedBtn: document.getElementById('clearSavedBtn'),
+      storageInfo: document.getElementById('storageInfo'),
+    };
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatBaht(val) {
+      const num = Number(val) || 0;
+      return `${num.toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} บาท`;
+    }
+
+    function getActiveMinutesOfDay() {
+      if (els.useSimTimeCheckbox.checked && els.simTimeInput.value) {
+        const [hh, mm] = els.simTimeInput.value.split(':').map(Number);
+        if (!Number.isNaN(hh) && !Number.isNaN(mm)) {
+          return hh * 60 + mm;
+        }
+      }
+      const now = new Date();
+      return now.getHours() * 60 + now.getMinutes();
+    }
+
+    function formatMinutesToHHMM(mins) {
+      const norm = ((mins % 1440) + 1440) % 1440;
+      const h = String(Math.floor(norm / 60)).padStart(2, '0');
+      const m = String(norm % 60).padStart(2, '0');
+      return `${h}:${m}`;
+    }
+
+    function parseHHMMToMinutes(str) {
+      if (!str || !str.includes(':')) return null;
+      const [h, m] = str.split(':').map(Number);
+      if (Number.isNaN(h) || Number.isNaN(m)) return null;
+      return h * 60 + m;
+    }
+
+    function isMinuteInWindow(curMin, startMin, endMin) {
+      if (startMin === null || endMin === null) return false;
+      if (startMin === endMin) return true;
+      if (startMin < endMin) {
+        return curMin >= startMin && curMin <= endMin;
+      }
+      // Overnight window (e.g. 20:00 to 04:00)
+      return curMin >= startMin || curMin <= endMin;
+    }
+
+    function getEffectivePriceInfo(cls) {
+      const basePrice = Math.max(0, Number(cls.basePrice) || 0);
+      const curMin = getActiveMinutesOfDay();
+      const rules = Array.isArray(cls.timeRules) ? cls.timeRules : [];
+
+      for (const rule of rules) {
+        if (!rule || rule.enabled === false) continue;
+        const sMin = parseHHMMToMinutes(rule.start);
+        const eMin = parseHHMMToMinutes(rule.end);
+        if (isMinuteInWindow(curMin, sMin, eMin)) {
+          return {
+            price: Math.max(0, Number(rule.price) || 0),
+            ruleLabel: rule.label?.trim() || `ช่วงเวลา ${rule.start}-${rule.end}`,
+            isOverride: true
+          };
+        }
+      }
+
+      return {
+        price: basePrice,
+        ruleLabel: 'ราคาปกติ',
+        isOverride: false
+      };
+    }
+
+    function refreshClockAndPricingDisplay() {
+      const curMin = getActiveMinutesOfDay();
+      const modePrefix = els.useSimTimeCheckbox.checked ? 'จำลอง' : 'เวลาจริง';
+      els.effectiveClockBadge.textContent = `${modePrefix} ${formatMinutesToHHMM(curMin)} น.`;
+
+      if (latestPrediction) {
+        const cls = classes.find((c) => c.id === latestPrediction.classId);
+        if (cls) {
+          const pInfo = getEffectivePriceInfo(cls);
+          latestPrediction.name = cls.name;
+          latestPrediction.price = pInfo.price;
+          latestPrediction.ruleLabel = pInfo.ruleLabel;
+          renderLatestPredictionUI();
+        }
+      }
+    }
+
+    function getActiveModelUrl() {
+      try {
+        const savedUrl = localStorage.getItem(MODEL_URL_STORAGE_KEY);
+        if (savedUrl !== null && savedUrl.trim() !== '') {
+          return savedUrl.trim();
+        }
+      } catch (e) {}
+      return (DEFAULT_MODEL_URL || '').trim();
+    }
+
+    function openDb() {
+      return new Promise((resolve, reject) => {
+        if (!('indexedDB' in window)) {
+          reject(new Error('เบราว์เซอร์ไม่รองรับ IndexedDB'));
+          return;
+        }
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (ev) => {
+          const db = ev.target.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || new Error('เปิด IndexedDB ไม่สำเร็จ'));
+      });
+    }
+
+    async function dbPutModel(payload) {
+      const db = await openDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        store.put({ id: MODEL_RECORD_ID, ...payload });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error || new Error('บันทึกข้อมูลลง IndexedDB ไม่สำเร็จ'));
+      });
+    }
+
+    async function dbGetModel() {
+      const db = await openDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.get(MODEL_RECORD_ID);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error || new Error('อ่านข้อมูลจาก IndexedDB ไม่สำเร็จ'));
+      });
+    }
+
+    async function dbDeleteModel() {
+      const db = await openDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        store.delete(MODEL_RECORD_ID);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error || new Error('ลบข้อมูลจาก IndexedDB ไม่สำเร็จ'));
+      });
+    }
+
+    function setStatus(msg, isError = false) {
+      els.statusText.textContent = msg;
+      els.statusText.className = isError
+        ? 'text-xs text-rose-600 font-medium mt-0.5'
+        : 'text-xs text-slate-500 mt-0.5';
+    }
+
+    function updateBadge() {
+      if (!isModelReady) {
+        els.modelBadge.textContent = 'กำลังโหลด';
+        els.modelBadge.className = 'shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200';
+      } else if (isTrained) {
+        els.modelBadge.textContent = 'พร้อมทำนาย';
+        els.modelBadge.className = 'shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+      } else {
+        els.modelBadge.textContent = 'พร้อมเก็บภาพ';
+        els.modelBadge.className = 'shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200';
+      }
+    }
+
+    function createClassItem(customName, basePrice = 20) {
+      classCounter += 1;
+      return {
+        id: `class_${Date.now()}_${classCounter}`,
+        name: customName || `สินค้าที่ ${classCounter}`,
+        basePrice: Number(basePrice) || 0,
+        timeRules: [],
+        samples: [],
+        collapsed: collapseAllState
+      };
+    }
+
+    function renderLatestPredictionUI() {
+      if (!latestPrediction) {
+        els.latestProductName.textContent = 'ยังไม่มีผลทำนาย';
+        els.latestPriceDetail.textContent = 'ราคา: -';
+        els.addPredictedToCartBtn.disabled = true;
+        return;
+      }
+
+      const pct = Math.round(latestPrediction.confidence * 100);
+      if (!latestPrediction.isConfident) {
+        els.latestProductName.textContent = `ไม่แน่ใจ (${latestPrediction.name} ${pct}%)`;
+        els.latestPriceDetail.textContent = 'ลองจัดกรอบ/แสง หรือกด "ถ่ายนิ่งแล้วทำนาย" อีกครั้ง';
+        els.addPredictedToCartBtn.disabled = true;
+      } else {
+        els.latestProductName.textContent = latestPrediction.name;
+        els.latestPriceDetail.textContent = `${formatBaht(latestPrediction.price)} (${latestPrediction.ruleLabel}) • มั่นใจ ${pct}%`;
+        els.addPredictedToCartBtn.disabled = false;
+      }
+
+      if (stream) {
+        els.predictionBanner.classList.remove('hidden');
+        if (!latestPrediction.isConfident) {
+          els.predStatusNote.textContent = 'ความมั่นใจต่ำกว่าเกณฑ์';
+          els.topLabel.textContent = `ไม่แน่ใจ (${latestPrediction.name})`;
+          els.topPriceRule.textContent = 'ลองขยับกล้องหรือถ่ายภาพนิ่ง';
+          els.topPriceValue.textContent = '-';
+          els.topConfidence.textContent = `${pct}%`;
+        } else {
+          els.predStatusNote.textContent = 'ผลทำนายสูงสุด';
+          els.topLabel.textContent = latestPrediction.name;
+          els.topPriceRule.textContent = latestPrediction.ruleLabel;
+          els.topPriceValue.textContent = formatBaht(latestPrediction.price);
+          els.topConfidence.textContent = `${pct}%`;
+        }
+      }
+    }
+
+    function renderCart() {
+      els.cartItemsContainer.innerHTML = '';
+      if (!cartItems.length) {
+        els.cartItemsContainer.innerHTML = `
+          <div class="text-xs text-slate-400 text-center py-3 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+            ยังไม่มีรายการในบิล — ทำนายสินค้าแล้วกด "+ ลงบิล"
+          </div>
+        `;
+        els.cartQtyCount.textContent = '0';
+        els.cartTotalPrice.textContent = '0.00 บาท';
+        return;
+      }
+
+      let totalQty = 0;
+      let totalAmount = 0;
+
+      cartItems.forEach((item, idx) => {
+        const lineTotal = item.price * item.qty;
+        totalQty += item.qty;
+        totalAmount += lineTotal;
+
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs';
+        row.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="font-semibold text-slate-800 truncate">${escapeHtml(item.name)}</div>
+            <div class="text-[11px] text-slate-500">${formatBaht(item.price)} • ${escapeHtml(item.ruleLabel)}</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-cart-dec="${idx}" class="w-6 h-6 rounded-md bg-white border border-slate-200 font-bold text-slate-700">-</button>
+            <span class="font-bold text-slate-900 min-w-[20px] text-center">${item.qty}</span>
+            <button type="button" data-cart-inc="${idx}" class="w-6 h-6 rounded-md bg-white border border-slate-200 font-bold text-slate-700">+</button>
+            <span class="font-bold text-emerald-700 min-w-[68px] text-right">${lineTotal.toLocaleString('th-TH')} ฿</span>
+          </div>
+        `;
+        els.cartItemsContainer.appendChild(row);
+
+        row.querySelector(`[data-cart-dec="${idx}"]`).addEventListener('click', () => {
+          item.qty -= 1;
+          if (item.qty <= 0) cartItems.splice(idx, 1);
+          renderCart();
+        });
+
+        row.querySelector(`[data-cart-inc="${idx}"]`).addEventListener('click', () => {
+          item.qty += 1;
+          renderCart();
+        });
+      });
+
+      els.cartQtyCount.textContent = String(totalQty);
+      els.cartTotalPrice.textContent = formatBaht(totalAmount);
+    }
+
+    function addLatestPredictionToCart() {
+      if (!latestPrediction || !latestPrediction.isConfident) return;
+      const existing = cartItems.find(
+        (i) => i.classId === latestPrediction.classId && i.price === latestPrediction.price && i.ruleLabel === latestPrediction.ruleLabel
+      );
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        cartItems.push({
+          classId: latestPrediction.classId,
+          name: latestPrediction.name,
+          price: latestPrediction.price,
+          ruleLabel: latestPrediction.ruleLabel,
+          qty: 1
+        });
+      }
+      renderCart();
+      setStatus(`เพิ่ม "${latestPrediction.name}" (${formatBaht(latestPrediction.price)}) ลงบิลแล้ว`);
+    }
+
+    function renderCapturedTray() {
+      els.capturedCount.textContent = String(capturedQueue.length);
+
+      if (!capturedQueue.length) {
+        els.capturedTray.innerHTML = `<div class="text-xs text-slate-400">ยังไม่มีรูปในถาด — กด "ถ่ายเก็บ (1 รูป)" หรือ "กดค้างถ่ายต่อเนื่อง"</div>`;
+      } else {
+        els.capturedTray.innerHTML = capturedQueue.map((item, idx) => `
+          <div class="relative shrink-0 w-14 h-14 rounded-lg overflow-hidden border border-slate-200 bg-white">
+            <img src="${item.dataUrl}" alt="ภาพที่ถ่าย" class="w-full h-full object-cover" />
+            <button type="button" data-del-captured="${idx}" aria-label="ลบรูปที่ถ่าย"
+              class="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-slate-900/75 text-white text-[10px] leading-none flex items-center justify-center">
+              ×
+            </button>
+          </div>
+        `).join('');
+
+        els.capturedTray.querySelectorAll('[data-del-captured]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.getAttribute('data-del-captured'));
+            capturedQueue.splice(idx, 1);
+            renderCapturedTray();
+          });
+        });
+      }
+
+      renderAssignClassSearchResults();
+    }
+
+    function renderAssignClassSearchResults() {
+      const keyword = (els.assignSearchInput.value || '').trim().toLowerCase();
+      els.clearAssignSearchBtn.classList.toggle('hidden', keyword.length === 0);
+
+      const filtered = keyword
+        ? classes.filter((c) =>
+            c.name.toLowerCase().includes(keyword) ||
+            String(c.basePrice || 0).includes(keyword)
+          )
+        : classes;
+
+      els.assignMatchCount.textContent = keyword
+        ? `พบ ${filtered.length}/${classes.length} สินค้า`
+        : `ทั้งหมด ${classes.length} สินค้า`;
+
+      els.assignClassResults.innerHTML = '';
+
+      if (!filtered.length) {
+        els.assignClassResults.innerHTML = `
+          <div class="text-xs text-slate-400 text-center py-3 bg-white rounded-xl border border-dashed border-slate-200">
+            ไม่พบสินค้าที่ตรงกับ "${escapeHtml(els.assignSearchInput.value)}"
+          </div>
+        `;
+        return;
+      }
+
+      const hasPhotos = capturedQueue.length > 0;
+
+      filtered.forEach((cls) => {
+        const pInfo = getEffectivePriceInfo(cls);
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2';
+
+        const info = document.createElement('div');
+        info.className = 'min-w-0 flex-1';
+        info.innerHTML = `
+          <div class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(cls.name)}</div>
+          <div class="text-[11px] text-slate-500">${formatBaht(pInfo.price)} • มีอยู่แล้ว ${cls.samples.length} ภาพ</div>
+        `;
+
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.disabled = !hasPhotos;
+        addBtn.className = 'shrink-0 text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white transition';
+        addBtn.textContent = hasPhotos ? `+ ใส่ ${capturedQueue.length} รูป` : 'เลือกสินค้า';
+
+        addBtn.addEventListener('click', () => {
+          if (!capturedQueue.length) return;
+          const countToMove = capturedQueue.length;
+          cls.samples.push(...capturedQueue);
+          capturedQueue = [];
+          renderCapturedTray();
+          renderClasses();
+          updateTrainButton();
+          setStatus(`ย้ายรูป ${countToMove} รูปเข้า "${cls.name}" แล้ว (${cls.samples.length} ภาพ)`);
+        });
+
+        row.appendChild(info);
+        row.appendChild(addBtn);
+        els.assignClassResults.appendChild(row);
+      });
+    }
+
+    function renderConfidenceBars(confidences = {}) {
+      els.confidenceList.innerHTML = '';
+      if (!classes.length) return;
+
+      const ranked = classes
+        .map((cls, idx) => ({
+          cls,
+          idx,
+          score: Number(confidences[cls.id] || 0)
+        }))
+        .sort((a, b) => (b.score - a.score) || (a.idx - b.idx))
+        .slice(0, 3);
+
+      ranked.forEach(({ cls, score }, rankIndex) => {
+        const pct = Math.round(score * 100);
+        const pInfo = getEffectivePriceInfo(cls);
+        const barColor = rankIndex === 0 ? 'bg-indigo-600' : 'bg-indigo-400';
+        const row = document.createElement('div');
+        row.className = 'space-y-1';
+        row.innerHTML = `
+          <div class="flex justify-between text-xs gap-2">
+            <span class="font-medium text-slate-700 truncate">
+              <span class="text-[11px] font-bold text-slate-400 mr-1">#${rankIndex + 1}</span>
+              ${escapeHtml(cls.name)} <span class="text-[11px] text-emerald-700 font-semibold">(${formatBaht(pInfo.price)})</span>
+            </span>
+            <span class="font-semibold text-slate-900 shrink-0">${pct}%</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/70">
+            <div class="h-full ${barColor} rounded-full transition-all duration-150" style="width: ${pct}%"></div>
+          </div>
+        `;
+        els.confidenceList.appendChild(row);
+      });
+    }
+
+    function renderClasses() {
+      els.classTotalCount.textContent = String(classes.length);
+      const filterText = (els.classFilterInput.value || '').trim().toLowerCase();
+      els.clearClassFilterBtn.classList.toggle('hidden', filterText.length === 0);
+
+      const visibleClasses = filterText
+        ? classes.filter((c) =>
+            c.name.toLowerCase().includes(filterText) ||
+            String(c.basePrice || 0).includes(filterText)
+          )
+        : classes;
+
+      els.classesContainer.innerHTML = '';
+
+      if (!visibleClasses.length) {
+        els.classesContainer.innerHTML = `
+          <div class="text-xs text-slate-400 text-center py-4 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+            ไม่พบสินค้าที่ตรงกับ "${escapeHtml(els.classFilterInput.value)}"
+          </div>
+        `;
+        renderAssignClassSearchResults();
+        updateTrainButton();
+        return;
+      }
+
+      visibleClasses.forEach((cls) => {
+        const realIndex = classes.findIndex((c) => c.id === cls.id);
+        const isCollapsed = Boolean(cls.collapsed);
+        const pInfo = getEffectivePriceInfo(cls);
+        const rules = Array.isArray(cls.timeRules) ? cls.timeRules : [];
+
+        const thumbsHtml = cls.samples.length
+          ? cls.samples.map((s, sIdx) => `
+              <div class="relative shrink-0 w-12 h-12 rounded-lg overflow-hidden border border-slate-200 bg-white">
+                <img src="${s.dataUrl}" alt="ตัวอย่าง" class="w-full h-full object-cover" />
+                <button type="button" data-del-sample="${sIdx}" data-class-id="${cls.id}"
+                  aria-label="ลบรูป"
+                  class="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-slate-900/75 text-white text-[10px] leading-none flex items-center justify-center">
+                  ×
+                </button>
+              </div>
+            `).join('')
+          : `<div class="text-[11px] text-slate-400 py-1">ยังไม่มีภาพตัวอย่างในกลุ่มนี้</div>`;
+
+        const rulesHtml = rules.length
+          ? rules.map((r, rIdx) => `
+              <div class="bg-white border border-slate-200 rounded-lg p-2 space-y-1.5 text-[11px]">
+                <div class="flex items-center justify-between gap-2">
+                  <label class="flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                    <input type="checkbox" data-rule-enabled="${rIdx}" ${r.enabled !== false ? 'checked' : ''} class="rounded accent-indigo-600" />
+                    <span>เปิดใช้กฎช่วงเวลา</span>
+                  </label>
+                  <button type="button" data-rule-del="${rIdx}" class="text-rose-600 hover:underline font-medium">ลบกฎ</button>
+                </div>
+                <div class="grid grid-cols-3 gap-1.5">
+                  <div>
+                    <span class="text-[10px] text-slate-400 block">เริ่ม</span>
+                    <input type="time" value="${escapeHtml(r.start || '06:00')}" data-rule-start="${rIdx}"
+                      class="w-full border border-slate-200 rounded px-1.5 py-1 text-slate-900" />
+                  </div>
+                  <div>
+                    <span class="text-[10px] text-slate-400 block">ถึง</span>
+                    <input type="time" value="${escapeHtml(r.end || '10:00')}" data-rule-end="${rIdx}"
+                      class="w-full border border-slate-200 rounded px-1.5 py-1 text-slate-900" />
+                  </div>
+                  <div>
+                    <span class="text-[10px] text-slate-400 block">ราคาช่วงนี้ (฿)</span>
+                    <input type="number" min="0" step="any" value="${Number(r.price ?? cls.basePrice ?? 0)}" data-rule-price="${rIdx}"
+                      class="w-full border border-slate-200 rounded px-1.5 py-1 text-slate-900 font-semibold" />
+                  </div>
+                </div>
+                <input type="text" placeholder="ป้ายกำกับ เช่น ราคาเช้า / ลดเย็น" value="${escapeHtml(r.label || '')}" data-rule-label="${rIdx}"
+                  class="w-full border border-slate-200 rounded px-2 py-1 text-slate-800" />
+              </div>
+            `).join('')
+          : `<div class="text-[11px] text-slate-400">ไม่มีกฎราคาตามเวลา — ใช้ราคาปกติ ${formatBaht(cls.basePrice)}</div>`;
+
+        const card = document.createElement('div');
+        card.className = 'bg-slate-50/80 border border-slate-200 rounded-xl p-3 space-y-2.5';
+
+        card.innerHTML = `
+          <div class="flex items-center gap-1.5">
+            <button type="button" data-toggle-card="${cls.id}" aria-label="ย่อหรือขยายสินค้า"
+              class="shrink-0 w-7 h-8 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-xs font-bold flex items-center justify-center transition">
+              ${isCollapsed ? '+' : '−'}
+            </button>
+            <input type="text" value="${escapeHtml(cls.name)}" data-rename-id="${cls.id}" placeholder="ชื่อสินค้า"
+              class="flex-1 min-w-0 text-xs sm:text-sm font-semibold text-slate-900 bg-white focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-lg px-2.5 py-1.5 outline-none transition" />
+            <span class="text-[11px] font-bold px-2 py-1 rounded-lg ${pInfo.isOverride ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'} shrink-0">
+              ${formatBaht(pInfo.price)}
+            </span>
+            <span class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-white text-slate-600 border border-slate-200 shrink-0">
+              ${cls.samples.length} รูป
+            </span>
+            ${classes.length > 2 ? `
+              <button type="button" data-delete-class="${cls.id}"
+                class="text-[11px] font-medium px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition shrink-0">
+                ลบ
+              </button>
+            ` : ''}
+          </div>
+
+          <div data-card-body="${cls.id}" class="${isCollapsed ? 'hidden' : 'space-y-2.5 pt-2 border-t border-slate-200/70'}">
+            <!-- Base Price Editor -->
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <label class="font-medium text-slate-700">ราคาปกติ (บาท):</label>
+              <input type="number" min="0" step="any" value="${Number(cls.basePrice ?? 0)}" data-price-id="${cls.id}"
+                class="w-28 text-right font-semibold text-slate-900 bg-white border border-slate-200 focus:border-indigo-500 rounded-lg px-2.5 py-1 outline-none" />
+            </div>
+
+            <!-- Time-Based Pricing Rules -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-semibold text-slate-700">กฎราคาตามช่วงเวลา</span>
+                <button type="button" data-add-rule="${cls.id}"
+                  class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200">
+                  + เพิ่มช่วงเวลา
+                </button>
+              </div>
+              <div class="space-y-1.5">${rulesHtml}</div>
+            </div>
+
+            <!-- Upload & Samples -->
+            <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60">
+              <span class="text-[11px] text-slate-500 truncate">อัปโหลดไฟล์หรือลบรูปตัวอย่าง:</span>
+              <label class="cursor-pointer shrink-0">
+                <input type="file" accept="image/*" multiple data-upload-class="${cls.id}" class="hidden" />
+                <div class="text-center py-1.5 px-2.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-semibold transition">
+                  อัปโหลดรูปภาพ
+                </div>
+              </label>
+            </div>
+
+            <div class="thumb-strip flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              ${thumbsHtml}
+            </div>
+          </div>
+        `;
+
+        els.classesContainer.appendChild(card);
+
+        card.querySelector(`[data-toggle-card="${cls.id}"]`).addEventListener('click', () => {
+          cls.collapsed = !cls.collapsed;
+          renderClasses();
+        });
+
+        card.querySelector(`[data-rename-id="${cls.id}"]`).addEventListener('input', (e) => {
+          cls.name = e.target.value.trim() || `สินค้าที่ ${(realIndex >= 0 ? realIndex : 0) + 1}`;
+          renderConfidenceBars();
+          renderAssignClassSearchResults();
+          refreshClockAndPricingDisplay();
+        });
+
+        card.querySelector(`[data-price-id="${cls.id}"]`).addEventListener('input', (e) => {
+          cls.basePrice = Math.max(0, Number(e.target.value) || 0);
+          refreshClockAndPricingDisplay();
+          renderConfidenceBars();
+          renderAssignClassSearchResults();
+        });
+
+        const addRuleBtn = card.querySelector(`[data-add-rule="${cls.id}"]`);
+        if (addRuleBtn) {
+          addRuleBtn.addEventListener('click', () => {
+            cls.timeRules.push({
+              start: '06:00',
+              end: '10:00',
+              price: cls.basePrice,
+              label: 'ราคาช่วงเช้า',
+              enabled: true
+            });
+            renderClasses();
+            refreshClockAndPricingDisplay();
+          });
+        }
+
+        card.querySelectorAll('[data-rule-enabled]').forEach((cb) => {
+          cb.addEventListener('change', (e) => {
+            const rIdx = Number(cb.getAttribute('data-rule-enabled'));
+            if (cls.timeRules[rIdx]) {
+              cls.timeRules[rIdx].enabled = e.target.checked;
+              renderClasses();
+              refreshClockAndPricingDisplay();
+            }
+          });
+        });
+
+        card.querySelectorAll('[data-rule-start]').forEach((inp) => {
+          inp.addEventListener('input', (e) => {
+            const rIdx = Number(inp.getAttribute('data-rule-start'));
+            if (cls.timeRules[rIdx]) {
+              cls.timeRules[rIdx].start = e.target.value;
+              refreshClockAndPricingDisplay();
+            }
+          });
+        });
+
+        card.querySelectorAll('[data-rule-end]').forEach((inp) => {
+          inp.addEventListener('input', (e) => {
+            const rIdx = Number(inp.getAttribute('data-rule-end'));
+            if (cls.timeRules[rIdx]) {
+              cls.timeRules[rIdx].end = e.target.value;
+              refreshClockAndPricingDisplay();
+            }
+          });
+        });
+
+        card.querySelectorAll('[data-rule-price]').forEach((inp) => {
+          inp.addEventListener('input', (e) => {
+            const rIdx = Number(inp.getAttribute('data-rule-price'));
+            if (cls.timeRules[rIdx]) {
+              cls.timeRules[rIdx].price = Math.max(0, Number(e.target.value) || 0);
+              refreshClockAndPricingDisplay();
+            }
+          });
+        });
+
+        card.querySelectorAll('[data-rule-label]').forEach((inp) => {
+          inp.addEventListener('input', (e) => {
+            const rIdx = Number(inp.getAttribute('data-rule-label'));
+            if (cls.timeRules[rIdx]) {
+              cls.timeRules[rIdx].label = e.target.value;
+              refreshClockAndPricingDisplay();
+            }
+          });
+        });
+
+        card.querySelectorAll('[data-rule-del]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const rIdx = Number(btn.getAttribute('data-rule-del'));
+            cls.timeRules.splice(rIdx, 1);
+            renderClasses();
+            refreshClockAndPricingDisplay();
+          });
+        });
+
+        const delClassBtn = card.querySelector(`[data-delete-class="${cls.id}"]`);
+        if (delClassBtn) {
+          delClassBtn.addEventListener('click', () => {
+            classes = classes.filter((c) => c.id !== cls.id);
+            isTrained = false;
+            stopLivePrediction();
+            renderClasses();
+            renderConfidenceBars();
+            renderAssignClassSearchResults();
+            updateBadge();
+            updateTrainButton();
+          });
+        }
+
+        const uploadInput = card.querySelector(`[data-upload-class="${cls.id}"]`);
+        uploadInput.addEventListener('change', async (e) => {
+          const files = Array.from(e.target.files || []);
+          if (!files.length) return;
+          if (!isModelReady) {
+            setStatus('รอโมเดล MobileNet โหลดเสร็จก่อนครับ', true);
+            return;
+          }
+          for (const file of files) {
+            await addImageFileToClass(cls, file);
+          }
+          uploadInput.value = '';
+          renderClasses();
+          updateTrainButton();
+        });
+
+        card.querySelectorAll(`[data-del-sample][data-class-id="${cls.id}"]`).forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.getAttribute('data-del-sample'));
+            cls.samples.splice(idx, 1);
+            renderClasses();
+            updateTrainButton();
+          });
+        });
+      });
+
+      renderAssignClassSearchResults();
+      updateTrainButton();
+    }
+
+    function updateTrainButton() {
+      const classesWithData = classes.filter((c) => c.samples.length > 0).length;
+      els.trainBtn.disabled = !(isModelReady && classesWithData >= 2);
+    }
+
+    async function startCamera() {
+      stopCamera();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setStatus('เบราว์เซอร์นี้ไม่รองรับการเข้าถึงกล้อง', true);
+        return;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode },
+          audio: false
+        });
+        els.webcam.srcObject = stream;
+        els.webcam.classList.remove('hidden');
+        els.webcam.classList.toggle('mirror-video', facingMode === 'user');
+        els.cameraPlaceholder.classList.add('hidden');
+        els.toggleCameraBtn.textContent = 'ปิดกล้อง';
+        setStatus(`เปิดกล้อง${facingMode === 'user' ? 'หน้า' : 'หลัง'}พร้อมใช้งานแล้ว`);
+        if (isPredicting) {
+          startLivePrediction();
+        }
+      } catch (err) {
+        setStatus('ไม่สามารถเปิดกล้องได้ กรุณาตรวจสอบสิทธิ์กล้องหรือการเชื่อมต่อ HTTPS', true);
+        els.cameraHint.textContent = 'หากเปิดผ่านไฟล์ในเครื่องโดยตรง บางเบราว์เซอร์จะบล็อกกล้อง แนะนำให้เปิดผ่าน HTTPS หรือ Vercel';
+      }
+    }
+
+    function stopCamera() {
+      stopLivePrediction();
+      if (holdInterval) {
+        clearInterval(holdInterval);
+        holdInterval = null;
+      }
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+      }
+      els.webcam.srcObject = null;
+      els.webcam.classList.add('hidden');
+      els.cameraPlaceholder.classList.remove('hidden');
+      els.toggleCameraBtn.textContent = 'เปิด/ปิดกล้อง';
+    }
+
+    function captureDataUrlFromVideo(maxSize = 128) {
+      const vw = els.webcam.videoWidth || 640;
+      const vh = els.webcam.videoHeight || 480;
+      const scale = Math.min(maxSize / vw, maxSize / vh, 1);
+      const cw = Math.max(1, Math.round(vw * scale));
+      const ch = Math.max(1, Math.round(vh * scale));
+
+      els.captureCanvas.width = cw;
+      els.captureCanvas.height = ch;
+      const ctx = els.captureCanvas.getContext('2d');
+      if (facingMode === 'user') {
+        ctx.translate(cw, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(els.webcam, 0, 0, cw, ch);
+      return els.captureCanvas.toDataURL('image/jpeg', 0.65);
+    }
+
+    function extractEmbeddingFromElement(imgEl) {
+      return tf.tidy(() => {
+        const activation = mobilenetModel.infer(imgEl, true);
+        const data = Array.from(activation.dataSync());
+        const shape = activation.shape;
+        return { data, shape };
+      });
+    }
+
+    function capturePhotoToTray() {
+      if (!isModelReady) {
+        setStatus('รอโมเดล MobileNet โหลดเสร็จก่อนครับ', true);
+        return;
+      }
+      if (!stream || !els.webcam.videoWidth) {
+        setStatus('กรุณากด "เปิด/ปิดกล้อง" ก่อนถ่ายภาพครับ', true);
+        return;
+      }
+      const dataUrl = captureDataUrlFromVideo(128);
+      const emb = extractEmbeddingFromElement(els.webcam);
+      capturedQueue.push({ dataUrl, embedding: emb });
+      renderCapturedTray();
+      setStatus(`ถ่ายภาพเก็บแล้ว (${capturedQueue.length} รูปในถาด)`);
+    }
+
+    async function predictFromSourceElement(sourceEl, previewDataUrl = null) {
+      if (!isModelReady) {
+        setStatus('รอโมเดล MobileNet โหลดเสร็จก่อนครับ', true);
+        return null;
+      }
+      if (!isTrained || !classifier || classifier.getNumClasses() < 2) {
+        setStatus('กรุณาฝึกสอนหรือโหลดโมเดลก่อนทำนายครับ', true);
+        return null;
+      }
+
+      const activation = mobilenetModel.infer(sourceEl, true);
+      const result = await classifier.predictClass(activation, 5);
+      activation.dispose();
+
+      applyPredictionResult(result, previewDataUrl);
+      return result;
+    }
+
+    async function runSnapshotPrediction() {
+      if (!stream || !els.webcam.videoWidth) {
+        setStatus('กรุณากด "เปิด/ปิดกล้อง" ก่อนถ่ายภาพนิ่งครับ', true);
+        return;
+      }
+      const snapUrl = captureDataUrlFromVideo(320);
+      const snapImg = new Image();
+      snapImg.onload = async () => {
+        const res = await predictFromSourceElement(snapImg, snapUrl);
+        if (res && latestPrediction) {
+          const pct = Math.round(latestPrediction.confidence * 100);
+          if (latestPrediction.isConfident) {
+            setStatus(`ถ่ายภาพนิ่งแล้ว: ${latestPrediction.name} (${formatBaht(latestPrediction.price)} • ${pct}%)`);
+          } else {
+            setStatus(`ความมั่นใจ ${pct}% (ต่ำกว่าเกณฑ์ ${Math.round(confidenceThreshold * 100)}%) ลองจัดมุมใหม่ครับ`, true);
+          }
+        }
+      };
+      snapImg.src = snapUrl;
+    }
+
+    function addImageFileToClass(cls, file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const maxSize = 128;
+            const scale = Math.min(maxSize / img.width, maxSize / img.height, 1);
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.68);
+
+            const emb = extractEmbeddingFromElement(img);
+            cls.samples.push({ dataUrl, embedding: emb });
+            resolve();
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function rebuildKnnFromClasses() {
+      if (classifier) {
+        classifier.dispose();
+      }
+      classifier = knnClassifier.create();
+
+      let added = 0;
+      classes.forEach((cls) => {
+        cls.samples.forEach((s) => {
+          if (s.embedding && Array.isArray(s.embedding.data) && Array.isArray(s.embedding.shape)) {
+            const tensor = tf.tensor(s.embedding.data, s.embedding.shape);
+            classifier.addExample(tensor, cls.id);
+            tensor.dispose();
+            added += 1;
+          }
+        });
+      });
+      return added;
+    }
+
+    async function trainModel() {
+      const total = rebuildKnnFromClasses();
+      if (total < 2) {
+        setStatus('ต้องมีภาพตัวอย่างอย่างน้อย 2 ภาพในอย่างน้อย 2 กลุ่มก่อนฝึกสอนครับ', true);
+        return false;
+      }
+      isTrained = true;
+      updateBadge();
+      renderConfidenceBars();
+      setStatus(`ฝึกสอนโมเดลเสร็จสมบูรณ์ (${total} ตัวอย่าง) พร้อมทำนายแล้ว!`);
+      return true;
+    }
+
+    function startLivePrediction() {
+      stopLivePrediction();
+      if (!isTrained || !stream || !classifier || classifier.getNumClasses() < 2) {
+        setStatus('ต้องเทรนหรือโหลดโมเดลและเปิดกล้องก่อนเริ่มทำนายสดครับ', true);
+        return;
+      }
+      isPredicting = true;
+      els.toggleLivePredictBtn.textContent = 'หยุดทำนายสด';
+      els.toggleLivePredictBtn.className = 'text-xs font-semibold py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition';
+
+      predictTimer = setInterval(async () => {
+        if (!isPredicting || !stream || els.webcam.readyState < 2) return;
+        try {
+          const activation = mobilenetModel.infer(els.webcam, true);
+          const result = await classifier.predictClass(activation, 5);
+          activation.dispose();
+          applyPredictionResult(result, null);
+        } catch (err) {}
+      }, 450);
+    }
+
+    function stopLivePrediction() {
+      isPredicting = false;
+      if (predictTimer) {
+        clearInterval(predictTimer);
+        predictTimer = null;
+      }
+      els.predictionBanner.classList.add('hidden');
+      els.toggleLivePredictBtn.textContent = 'เริ่มทำนายสด';
+      els.toggleLivePredictBtn.className = 'text-xs font-semibold py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition';
+    }
+
+    function applyPredictionResult(result, previewDataUrl = null) {
+      if (!result || !result.confidences) return;
+      renderConfidenceBars(result.confidences);
+
+      const bestId = result.label;
+      const bestCls = classes.find((c) => c.id === bestId);
+      const bestScore = Number((result.confidences && result.confidences[bestId]) || 0);
+      const pInfo = bestCls ? getEffectivePriceInfo(bestCls) : { price: 0, ruleLabel: '-' };
+
+      latestPrediction = {
+        classId: bestId,
+        name: bestCls ? bestCls.name : bestId,
+        price: pInfo.price,
+        ruleLabel: pInfo.ruleLabel,
+        confidence: bestScore,
+        isConfident: bestScore >= confidenceThreshold
+      };
+
+      renderLatestPredictionUI();
+
+      if (previewDataUrl) {
+        els.testImagePreview.src = previewDataUrl;
+        els.testImagePreviewBox.classList.remove('hidden');
+        const pct = Math.round(bestScore * 100);
+        els.testImageResult.textContent = latestPrediction.isConfident
+          ? `${latestPrediction.name} • ${formatBaht(latestPrediction.price)} (${pct}%)`
+          : `ไม่แน่ใจ (${latestPrediction.name} ${pct}%)`;
+      }
+    }
+
+    async function predictSingleImage(file) {
+      if (!isModelReady) {
+        setStatus('รอโมเดล MobileNet โหลดเสร็จก่อนครับ', true);
+        return;
+      }
+      if (!isTrained || !classifier || classifier.getNumClasses() < 2) {
+        setStatus('กรุณาฝึกสอนหรือโหลดโมเดลก่อนทดสอบด้วยรูปภาพครับ', true);
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = async () => {
+          await predictFromSourceElement(img, ev.target.result);
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function buildSerializablePayload(omitThumbnails = false) {
+      return {
+        version: 3,
+        savedAt: new Date().toISOString(),
+        classes: classes.map((c) => ({
+          id: c.id,
+          name: c.name,
+          basePrice: Number(c.basePrice) || 0,
+          timeRules: Array.isArray(c.timeRules) ? c.timeRules : [],
+          samples: c.samples.map((s) => ({
+            dataUrl: omitThumbnails ? '' : s.dataUrl,
+            embedding: s.embedding
+          }))
+        }))
+      };
+    }
+
+    function applyPayload(payload) {
+      if (!payload || !Array.isArray(payload.classes) || payload.classes.length < 2) {
+        throw new Error('รูปแบบข้อมูลโมเดลไม่ถูกต้อง');
+      }
+      classes = payload.classes.map((c, idx) => ({
+        id: c.id || `class_loaded_${idx}_${Date.now()}`,
+        name: c.name || `สินค้าที่ ${idx + 1}`,
+        basePrice: Number(c.basePrice ?? c.price ?? 0) || 0,
+        timeRules: Array.isArray(c.timeRules) ? c.timeRules : [],
+        samples: Array.isArray(c.samples) ? c.samples : [],
+        collapsed: payload.classes.length > 4
+      }));
+      classCounter = Math.max(classCounter, classes.length);
+      renderClasses();
+      const added = rebuildKnnFromClasses();
+      if (added >= 2) {
+        isTrained = true;
+        updateBadge();
+        renderConfidenceBars();
+        setStatus(`โหลดโมเดลสำเร็จ (${added} ตัวอย่าง) พร้อมใช้งานแล้ว`);
+      } else {
+        isTrained = false;
+        updateBadge();
+        setStatus('โหลดรายชื่อสินค้าและราคาสำเร็จ แต่ยังไม่มีภาพตัวอย่างเพียงพอ');
+      }
+    }
+
+    async function loadModelFromUrl(url, silent = false) {
+      const targetUrl = (url || '').trim();
+      if (!targetUrl) {
+        if (!silent) setStatus('กรุณากรอก URL ของไฟล์โมเดล (.json) ก่อนครับ', true);
+        return false;
+      }
+      try {
+        if (!silent) setStatus('กำลังดาวน์โหลดโมเดลจาก URL...');
+        const response = await fetch(targetUrl, { cache: 'no-store' });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        const parsed = await response.json();
+        applyPayload(parsed);
+        await saveToBrowser(true);
+        if (!silent) setStatus('โหลดโมเดลจาก URL สำเร็จและพร้อมใช้งานแล้ว!');
+        return true;
+      } catch (err) {
+        if (!silent) {
+          setStatus(`โหลดโมเดลจาก URL ไม่สำเร็จ: ${err.message || 'ตรวจสอบลิงก์หรือ CORS'}`, true);
+        }
+        return false;
+      }
+    }
+
+    async function saveToBrowser(silent = false) {
+      try {
+        const payload = buildSerializablePayload(false);
+        await dbPutModel(payload);
+        await refreshStorageInfo();
+        if (!silent) {
+          setStatus('บันทึกข้อมูลสินค้า ราคา และโมเดลลงเบราว์เซอร์แล้ว');
+        }
+        return true;
+      } catch (err) {
+        setStatus(`บันทึกในเบราว์เซอร์ไม่สำเร็จ: ${err.message || 'พื้นที่เต็มหรือเบราว์เซอร์บล็อก'}`, true);
+        return false;
+      }
+    }
+
+    async function loadFromBrowser(silent = false) {
+      try {
+        const record = await dbGetModel();
+        if (!record) {
+          if (!silent) setStatus('ยังไม่มีโมเดลที่บันทึกไว้ในเบราว์เซอร์นี้', true);
+          return false;
+        }
+        applyPayload(record);
+        await refreshStorageInfo();
+        if (!silent) setStatus('โหลดโมเดลจากเบราว์เซอร์เรียบร้อยแล้ว');
+        return true;
+      } catch (err) {
+        if (!silent) setStatus(`ไม่สามารถโหลดโมเดลจากเบราว์เซอร์ได้: ${err.message || ''}`, true);
+        return false;
+      }
+    }
+
+    function exportToJsonFile() {
+      const omitThumbs = Boolean(els.omitThumbnailsExportCheckbox.checked);
+      const payload = buildSerializablePayload(omitThumbs);
+      const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+      a.href = url;
+      a.download = `retail-model${omitThumbs ? '-lite' : ''}-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setStatus(`ดาวน์โหลดไฟล์ .json ${omitThumbs ? '(แบบไม่แนบรูปย่อ)' : ''} เรียบร้อยแล้ว`);
+    }
+
+    async function refreshStorageInfo() {
+      try {
+        const record = await dbGetModel();
+        if (!record) {
+          els.storageInfo.textContent = 'ยังไม่มีข้อมูลที่บันทึกในเบราว์เซอร์ (IndexedDB)';
+          return;
+        }
+        const totalSamples = (record.classes || []).reduce((sum, c) => sum + ((c.samples && c.samples.length) || 0), 0);
+        const approxBytes = new Blob([JSON.stringify(record)]).size;
+        const sizeLabel = approxBytes >= 1024 * 1024
+          ? `${(approxBytes / (1024 * 1024)).toFixed(2)} MB`
+          : `${(approxBytes / 1024).toFixed(1)} KB`;
+        els.storageInfo.textContent = `บันทึกแล้ว (${totalSamples} ภาพ • ${sizeLabel})`;
+      } catch (err) {
+        els.storageInfo.textContent = 'ไม่สามารถตรวจสอบพื้นที่จัดเก็บได้';
+      }
+    }
+
+    function bindGlobalEvents() {
+      els.toggleCameraBtn.addEventListener('click', () => {
+        if (stream) {
+          stopCamera();
+          setStatus('ปิดกล้องแล้ว');
+        } else {
+          startCamera();
+        }
+      });
+
+      els.flipCameraBtn.addEventListener('click', async () => {
+        facingMode = facingMode === 'user' ? 'environment' : 'user';
+        if (stream) {
+          await startCamera();
+        } else {
+          setStatus(`ตั้งค่ากล้องเป็น${facingMode === 'user' ? 'กล้องหน้า' : 'กล้องหลัง'}แล้ว`);
+        }
+      });
+
+      els.snapshotPredictBtn.addEventListener('click', () => {
+        runSnapshotPrediction();
+      });
+
+      els.snapPhotoBtn.addEventListener('click', () => {
+        capturePhotoToTray();
+      });
+
+      const startHoldSnap = (e) => {
+        e.preventDefault();
+        if (!isModelReady) return setStatus('รอโมเดล MobileNet โหลดเสร็จก่อนครับ', true);
+        if (!stream) return setStatus('กรุณากด "เปิด/ปิดกล้อง" ก่อนถ่ายภาพครับ', true);
+        capturePhotoToTray();
+        clearInterval(holdInterval);
+        holdInterval = setInterval(() => capturePhotoToTray(), 250);
+      };
+      const stopHoldSnap = () => {
+        if (holdInterval) {
+          clearInterval(holdInterval);
+          holdInterval = null;
+        }
+      };
+
+      els.holdSnapBtn.addEventListener('pointerdown', startHoldSnap);
+      els.holdSnapBtn.addEventListener('pointerup', stopHoldSnap);
+      els.holdSnapBtn.addEventListener('pointerleave', stopHoldSnap);
+      els.holdSnapBtn.addEventListener('pointercancel', stopHoldSnap);
+
+      els.thresholdRange.addEventListener('input', (e) => {
+        confidenceThreshold = Number(e.target.value) / 100;
+        els.thresholdLabel.textContent = `${e.target.value}%`;
+        if (latestPrediction) {
+          latestPrediction.isConfident = latestPrediction.confidence >= confidenceThreshold;
+          renderLatestPredictionUI();
+        }
+      });
+
+      els.useSimTimeCheckbox.addEventListener('change', () => {
+        refreshClockAndPricingDisplay();
+        renderClasses();
+        renderConfidenceBars();
+      });
+
+      els.simTimeInput.addEventListener('input', () => {
+        if (els.useSimTimeCheckbox.checked) {
+          refreshClockAndPricingDisplay();
+          renderClasses();
+          renderConfidenceBars();
+        }
+      });
+
+      els.addPredictedToCartBtn.addEventListener('click', () => {
+        addLatestPredictionToCart();
+      });
+
+      els.clearCartBtn.addEventListener('click', () => {
+        cartItems = [];
+        renderCart();
+        setStatus('ล้างรายการในบิลแล้ว');
+      });
+
+      els.clearCapturedBtn.addEventListener('click', () => {
+        capturedQueue = [];
+        renderCapturedTray();
+        setStatus('ล้างรูปในถาดเรียบร้อยแล้ว');
+      });
+
+      els.assignSearchInput.addEventListener('input', () => {
+        renderAssignClassSearchResults();
+      });
+
+      els.clearAssignSearchBtn.addEventListener('click', () => {
+        els.assignSearchInput.value = '';
+        renderAssignClassSearchResults();
+        els.assignSearchInput.focus();
+      });
+
+      els.classFilterInput.addEventListener('input', () => {
+        renderClasses();
+      });
+
+      els.clearClassFilterBtn.addEventListener('click', () => {
+        els.classFilterInput.value = '';
+        renderClasses();
+        els.classFilterInput.focus();
+      });
+
+      els.toggleCollapseAllBtn.addEventListener('click', () => {
+        collapseAllState = !collapseAllState;
+        classes.forEach((c) => {
+          c.collapsed = collapseAllState;
+        });
+        renderClasses();
+      });
+
+      els.toggleLivePredictBtn.addEventListener('click', () => {
+        if (isPredicting) {
+          stopLivePrediction();
+          setStatus('หยุดการทำนายสดแล้ว');
+        } else {
+          startLivePrediction();
+        }
+      });
+
+      els.testImageInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) {
+          predictSingleImage(file);
+        }
+        e.target.value = '';
+      });
+
+      els.addClassBtn.addEventListener('click', () => {
+        classes.push(createClassItem());
+        renderClasses();
+        renderConfidenceBars();
+      });
+
+      els.trainBtn.addEventListener('click', async () => {
+        const ok = await trainModel();
+        if (ok) {
+          await saveToBrowser(true);
+        }
+      });
+
+      els.saveAndLoadUrlBtn.addEventListener('click', async () => {
+        const val = (els.modelUrlInput.value || '').trim();
+        try {
+          if (val) {
+            localStorage.setItem(MODEL_URL_STORAGE_KEY, val);
+          } else {
+            localStorage.removeItem(MODEL_URL_STORAGE_KEY);
+          }
+        } catch (e) {}
+        if (!isModelReady) {
+          setStatus('กำลังโหลด MobileNet อยู่ รอสักครู่แล้วค่อยโหลดโมเดลครับ', true);
+          return;
+        }
+        await loadModelFromUrl(val, false);
+      });
+
+      els.clearUrlBtn.addEventListener('click', () => {
+        els.modelUrlInput.value = '';
+        try {
+          localStorage.removeItem(MODEL_URL_STORAGE_KEY);
+        } catch (e) {}
+        setStatus('ล้าง URL โมเดลอัตโนมัติเรียบร้อยแล้ว');
+      });
+
+      els.saveBrowserBtn.addEventListener('click', () => saveToBrowser(false));
+      els.loadBrowserBtn.addEventListener('click', () => loadFromBrowser(false));
+      els.exportJsonBtn.addEventListener('click', exportToJsonFile);
+
+      els.importJsonInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = async (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            applyPayload(parsed);
+            await saveToBrowser(true);
+          } catch (err) {
+            setStatus('ไฟล์ .json ไม่ถูกต้องหรือเสียหาย', true);
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      els.clearSavedBtn.addEventListener('click', async () => {
+        try {
+          await dbDeleteModel();
+          await refreshStorageInfo();
+          setStatus('ล้างข้อมูลโมเดลที่บันทึกในเบราว์เซอร์เรียบร้อยแล้ว');
+        } catch (err) {
+          setStatus('ล้างข้อมูลไม่สำเร็จ', true);
+        }
+      });
+    }
+
+    async function init() {
+      classes = [
+        createClassItem('สินค้าที่ 1', 20),
+        createClassItem('สินค้าที่ 2', 35)
+      ];
+      bindGlobalEvents();
+      refreshClockAndPricingDisplay();
+      renderClasses();
+      renderCapturedTray();
+      renderConfidenceBars();
+      renderCart();
+      updateBadge();
+
+      setInterval(() => {
+        if (!els.useSimTimeCheckbox.checked) {
+          refreshClockAndPricingDisplay();
+        }
+      }, 30000);
+
+      const activeUrl = getActiveModelUrl();
+      if (activeUrl) {
+        els.modelUrlInput.value = activeUrl;
+      }
+
+      let restoredFromLocal = false;
+      if (!activeUrl) {
+        restoredFromLocal = await loadFromBrowser(true);
+      }
+
+      try {
+        await tf.ready();
+        mobilenetModel = await mobilenet.load({ version: 2, alpha: 1.0 });
+        if (!isTrained) {
+          classifier = knnClassifier.create();
+        }
+        isModelReady = true;
+        updateBadge();
+        updateTrainButton();
+
+        if (activeUrl) {
+          const loadedRemote = await loadModelFromUrl(activeUrl, true);
+          if (loadedRemote && isTrained) {
+            setStatus('โหลดโมเดลจาก URL อัตโนมัติสำเร็จ พร้อมใช้งานแล้ว!');
+            return;
+          }
+          restoredFromLocal = await loadFromBrowser(true);
+        }
+
+        if (restoredFromLocal && isTrained) {
+          setStatus('กู้คืนข้อมูลสินค้า ราคา และโมเดลเรียบร้อย พร้อมใช้งานแล้ว!');
+        } else {
+          setStatus('พร้อมใช้งาน! เปิดกล้องหรืออัปโหลดภาพเพื่อเริ่มเก็บข้อมูลได้เลย');
+        }
+      } catch (err) {
+        setStatus('โหลดโมเดล TensorFlow.js / MobileNet ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ต', true);
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
