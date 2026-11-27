@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Smart Retail Classifier &amp; Price Calculator</title>
+  <title>Smart Retail Classifier &amp; Price Calculator (Lite)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1"></script>
@@ -27,12 +27,10 @@
     .mirror-video {
       transform: scaleX(-1);
     }
-    .thumb-strip::-webkit-scrollbar,
     .thin-scroll::-webkit-scrollbar {
       height: 5px;
       width: 5px;
     }
-    .thumb-strip::-webkit-scrollbar-thumb,
     .thin-scroll::-webkit-scrollbar-thumb {
       background: #cbd5e1;
       border-radius: 9999px;
@@ -47,7 +45,7 @@
       <div>
         <div class="flex items-center gap-2">
           <span class="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
-          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900">AI จำแนกสินค้า &amp; คิดเงิน</h1>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900">AI จำแนกสินค้า &amp; คิดเงิน (โหมดเบา)</h1>
         </div>
         <p id="statusText" class="text-xs text-slate-500 mt-0.5">กำลังโหลดโมเดล TensorFlow.js &amp; MobileNet...</p>
       </div>
@@ -78,7 +76,7 @@
 
         <div id="cameraPlaceholder" class="text-center px-4 space-y-2">
           <p class="text-sm font-medium text-slate-600">ยังไม่ได้เปิดกล้อง</p>
-          <p id="cameraHint" class="text-xs text-slate-400">กด "เปิด/ปิดกล้อง" เพื่อถ่ายภาพนิ่งทำนาย เก็บภาพเทรน หรือเปิดโหมดทำนายสด</p>
+          <p id="cameraHint" class="text-xs text-slate-400">กด "เปิด/ปิดกล้อง" เพื่อถ่ายภาพนิ่งทำนาย เก็บฟีเจอร์เทรน หรือเปิดทำนายสด</p>
         </div>
 
         <div id="predictionBanner" class="hidden absolute bottom-3 left-3 right-3 bg-white/95 backdrop-blur border border-slate-200 shadow-md rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
@@ -114,11 +112,11 @@
         </button>
         <button id="snapPhotoBtn" type="button"
           class="py-2.5 px-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-semibold shadow-sm transition">
-          ถ่ายเก็บ (1 รูป)
+          เก็บฟีเจอร์ (1 รูป)
         </button>
         <button id="holdSnapBtn" type="button"
           class="hold-btn py-2.5 px-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 active:bg-violet-800 text-white text-xs font-semibold shadow-sm transition">
-          กดค้างถ่ายต่อเนื่อง
+          กดค้างเก็บต่อเนื่อง
         </button>
       </div>
 
@@ -134,26 +132,26 @@
           class="w-full accent-indigo-600 cursor-pointer" />
       </div>
 
-      <!-- Captured Photos Tray + Searchable Class Picker -->
+      <!-- Queued Embeddings Tray (No Thumbnail Images) + Searchable Class Picker -->
       <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <div class="text-xs font-semibold text-slate-800">
-            ถาดรูปที่ถ่ายสำหรับเทรน (<span id="capturedCount">0</span> รูป)
+            ฟีเจอร์ที่เก็บไว้รอลงกลุ่ม: <span id="capturedCount" class="text-indigo-700">0</span> ตัวอย่าง
           </div>
           <button id="clearCapturedBtn" type="button"
             class="text-[11px] font-medium text-rose-600 hover:text-rose-700 underline">
-            ล้างรูปที่ถ่าย
+            ล้างที่เก็บไว้
           </button>
         </div>
 
-        <div id="capturedTray" class="thumb-strip flex items-center gap-2 overflow-x-auto pb-1 min-h-[60px]">
-          <div class="text-xs text-slate-400">ยังไม่มีรูปในถาด — กด "ถ่ายเก็บ (1 รูป)" หรือ "กดค้างถ่ายต่อเนื่อง"</div>
-        </div>
+        <p class="text-[11px] text-slate-400">
+          โหมดไม่เก็บรูปย่อ — เก็บเฉพาะค่าฟีเจอร์เพื่อประหยัดหน่วยความจำและทำให้เว็บลื่นขึ้น
+        </p>
 
         <div class="space-y-2 pt-2 border-t border-slate-200/80">
           <div class="flex items-center justify-between gap-2">
             <label for="assignSearchInput" class="text-[11px] font-semibold text-slate-700">
-              ค้นหาสินค้าเพื่อเพิ่มรูปในถาดทั้งหมดเข้ากลุ่ม:
+              ค้นหาสินค้าเพื่อเพิ่มฟีเจอร์ทั้งหมดเข้ากลุ่ม:
             </label>
             <span id="assignMatchCount" class="text-[11px] text-slate-400"></span>
           </div>
@@ -167,7 +165,7 @@
             </button>
           </div>
 
-          <div id="assignClassResults" class="thin-scroll max-h-36 overflow-y-auto space-y-1.5 pr-0.5"></div>
+          <div id="assignClassResults" class="thin-scroll max-h-40 overflow-y-auto space-y-1.5 pr-0.5"></div>
         </div>
       </div>
 
@@ -188,8 +186,7 @@
         </button>
       </div>
 
-      <div id="testImagePreviewBox" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex items-center gap-3">
-        <img id="testImagePreview" alt="ภาพทดสอบ" class="w-16 h-16 object-cover rounded-lg border border-slate-200 shrink-0" />
+      <div id="testImagePreviewBox" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex items-center justify-between gap-3">
         <div class="text-xs space-y-0.5 min-w-0">
           <div class="font-semibold text-slate-800">ผลทดสอบจากรูปภาพ:</div>
           <div id="testImageResult" class="text-indigo-700 font-bold truncate">-</div>
@@ -249,12 +246,6 @@
           </button>
         </div>
       </div>
-
-      <!-- Export Lite Option -->
-      <label class="flex items-center gap-2 pt-1 text-xs text-slate-700 cursor-pointer">
-        <input id="omitThumbnailsExportCheckbox" type="checkbox" class="rounded accent-indigo-600" />
-        <span>ไม่แนบรูปย่อตอนดาวน์โหลดไฟล์ .json (ช่วยให้ไฟล์เล็กลงและโหลดไวขึ้น)</span>
-      </label>
 
       <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
         <button id="saveBrowserBtn" type="button"
@@ -323,10 +314,12 @@
     const DEFAULT_MODEL_URL = '';
     const MODEL_URL_STORAGE_KEY = 'teachable_mobile_model_url_v1';
 
-    const DB_NAME = 'TeachableMobileLightDB';
+    const DB_NAME = 'TeachableMobileLiteNoThumbDB';
     const DB_VERSION = 1;
     const STORE_NAME = 'models';
     const MODEL_RECORD_ID = 'active_model';
+
+    const PAGE_SIZE = 25;
 
     let mobilenetModel = null;
     let classifier = null;
@@ -339,10 +332,14 @@
     let facingMode = 'environment';
     let holdInterval = null;
 
-    let capturedQueue = [];
-    let classes = [];
+    // Store only embeddings (no thumbnail dataUrls)
+    let queuedEmbeddings = []; // Array<{ data: number[], shape: number[] }>
+    let classes = []; // Array<{ id, name, basePrice, embeddings: Array<{ data, shape }>, collapsed }>
     let classCounter = 0;
     let collapseAllState = false;
+
+    let assignLimit = PAGE_SIZE;
+    let classesLimit = PAGE_SIZE;
 
     let confidenceThreshold = 0.55;
     let latestPrediction = null; // { classId, name, price, confidence, isConfident }
@@ -372,7 +369,6 @@
       thresholdLabel: document.getElementById('thresholdLabel'),
       capturedCount: document.getElementById('capturedCount'),
       clearCapturedBtn: document.getElementById('clearCapturedBtn'),
-      capturedTray: document.getElementById('capturedTray'),
       assignSearchInput: document.getElementById('assignSearchInput'),
       clearAssignSearchBtn: document.getElementById('clearAssignSearchBtn'),
       assignMatchCount: document.getElementById('assignMatchCount'),
@@ -381,7 +377,6 @@
       testImageInput: document.getElementById('testImageInput'),
       toggleLivePredictBtn: document.getElementById('toggleLivePredictBtn'),
       testImagePreviewBox: document.getElementById('testImagePreviewBox'),
-      testImagePreview: document.getElementById('testImagePreview'),
       testImageResult: document.getElementById('testImageResult'),
       cartItemsContainer: document.getElementById('cartItemsContainer'),
       clearCartBtn: document.getElementById('clearCartBtn'),
@@ -397,7 +392,6 @@
       modelUrlInput: document.getElementById('modelUrlInput'),
       saveAndLoadUrlBtn: document.getElementById('saveAndLoadUrlBtn'),
       clearUrlBtn: document.getElementById('clearUrlBtn'),
-      omitThumbnailsExportCheckbox: document.getElementById('omitThumbnailsExportCheckbox'),
       saveBrowserBtn: document.getElementById('saveBrowserBtn'),
       loadBrowserBtn: document.getElementById('loadBrowserBtn'),
       exportJsonBtn: document.getElementById('exportJsonBtn'),
@@ -505,7 +499,7 @@
         els.modelBadge.textContent = 'พร้อมทำนาย';
         els.modelBadge.className = 'shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
       } else {
-        els.modelBadge.textContent = 'พร้อมเก็บภาพ';
+        els.modelBadge.textContent = 'พร้อมเก็บฟีเจอร์';
         els.modelBadge.className = 'shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200';
       }
     }
@@ -516,7 +510,7 @@
         id: `class_${Date.now()}_${classCounter}`,
         name: customName || `สินค้าที่ ${classCounter}`,
         basePrice: Math.max(0, Number(basePrice) || 0),
-        samples: [],
+        embeddings: [],
         collapsed: collapseAllState
       };
     }
@@ -628,31 +622,8 @@
       setStatus(`เพิ่ม "${latestPrediction.name}" (${formatBaht(latestPrediction.price)}) ลงบิลแล้ว`);
     }
 
-    function renderCapturedTray() {
-      els.capturedCount.textContent = String(capturedQueue.length);
-
-      if (!capturedQueue.length) {
-        els.capturedTray.innerHTML = `<div class="text-xs text-slate-400">ยังไม่มีรูปในถาด — กด "ถ่ายเก็บ (1 รูป)" หรือ "กดค้างถ่ายต่อเนื่อง"</div>`;
-      } else {
-        els.capturedTray.innerHTML = capturedQueue.map((item, idx) => `
-          <div class="relative shrink-0 w-14 h-14 rounded-lg overflow-hidden border border-slate-200 bg-white">
-            <img src="${item.dataUrl}" alt="ภาพที่ถ่าย" class="w-full h-full object-cover" />
-            <button type="button" data-del-captured="${idx}" aria-label="ลบรูปที่ถ่าย"
-              class="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-slate-900/75 text-white text-[10px] leading-none flex items-center justify-center">
-              ×
-            </button>
-          </div>
-        `).join('');
-
-        els.capturedTray.querySelectorAll('[data-del-captured]').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const idx = Number(btn.getAttribute('data-del-captured'));
-            capturedQueue.splice(idx, 1);
-            renderCapturedTray();
-          });
-        });
-      }
-
+    function updateQueueCountOnly() {
+      els.capturedCount.textContent = String(queuedEmbeddings.length);
       renderAssignClassSearchResults();
     }
 
@@ -682,9 +653,11 @@
         return;
       }
 
-      const hasPhotos = capturedQueue.length > 0;
+      const hasItems = queuedEmbeddings.length > 0;
+      const sliceItems = filtered.slice(0, assignLimit);
 
-      filtered.forEach((cls) => {
+      sliceItems.forEach((cls) => {
+        const count = cls.embeddings.length;
         const row = document.createElement('div');
         row.className = 'flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2';
 
@@ -692,30 +665,42 @@
         info.className = 'min-w-0 flex-1';
         info.innerHTML = `
           <div class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(cls.name)}</div>
-          <div class="text-[11px] text-slate-500">${formatBaht(cls.basePrice)} • มีอยู่แล้ว ${cls.samples.length} ภาพ</div>
+          <div class="text-[11px] text-slate-500">${formatBaht(cls.basePrice)} • มีอยู่แล้ว ${count} ตัวอย่าง</div>
         `;
 
         const addBtn = document.createElement('button');
         addBtn.type = 'button';
-        addBtn.disabled = !hasPhotos;
+        addBtn.disabled = !hasItems;
         addBtn.className = 'shrink-0 text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white transition';
-        addBtn.textContent = hasPhotos ? `+ ใส่ ${capturedQueue.length} รูป` : 'เลือกสินค้า';
+        addBtn.textContent = hasItems ? `+ ใส่ ${queuedEmbeddings.length} ตัวอย่าง` : 'เลือกสินค้า';
 
         addBtn.addEventListener('click', () => {
-          if (!capturedQueue.length) return;
-          const countToMove = capturedQueue.length;
-          cls.samples.push(...capturedQueue);
-          capturedQueue = [];
-          renderCapturedTray();
-          renderClasses();
+          if (!queuedEmbeddings.length) return;
+          const countToMove = queuedEmbeddings.length;
+          cls.embeddings.push(...queuedEmbeddings);
+          queuedEmbeddings = [];
+          updateQueueCountOnly();
+          refreshSingleClassSummary(cls);
           updateTrainButton();
-          setStatus(`ย้ายรูป ${countToMove} รูปเข้า "${cls.name}" แล้ว (${cls.samples.length} ภาพ)`);
+          setStatus(`เพิ่มฟีเจอร์ ${countToMove} ตัวอย่างเข้า "${cls.name}" แล้ว (รวม ${cls.embeddings.length} ตัวอย่าง)`);
         });
 
         row.appendChild(info);
         row.appendChild(addBtn);
         els.assignClassResults.appendChild(row);
       });
+
+      if (filtered.length > assignLimit) {
+        const moreBtn = document.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'w-full py-1.5 text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition';
+        moreBtn.textContent = `แสดงเพิ่มอีก ${Math.min(PAGE_SIZE, filtered.length - assignLimit)} รายการ (จาก ${filtered.length})`;
+        moreBtn.addEventListener('click', () => {
+          assignLimit += PAGE_SIZE;
+          renderAssignClassSearchResults();
+        });
+        els.assignClassResults.appendChild(moreBtn);
+      }
     }
 
     function renderConfidenceBars(confidences = {}) {
@@ -752,6 +737,17 @@
       });
     }
 
+    function refreshSingleClassSummary(cls) {
+      const card = els.classesContainer.querySelector(`[data-class-card="${cls.id}"]`);
+      if (!card) return;
+      const priceBadge = card.querySelector('[data-badge-price]');
+      const countBadge = card.querySelector('[data-badge-count]');
+      const countDetail = card.querySelector('[data-detail-count]');
+      if (priceBadge) priceBadge.textContent = formatBaht(cls.basePrice);
+      if (countBadge) countBadge.textContent = `${cls.embeddings.length} ตัวอย่าง`;
+      if (countDetail) countDetail.textContent = `มีฟีเจอร์แล้ว ${cls.embeddings.length} ตัวอย่าง`;
+    }
+
     function renderClasses() {
       els.classTotalCount.textContent = String(classes.length);
       const filterText = (els.classFilterInput.value || '').trim().toLowerCase();
@@ -777,24 +773,14 @@
         return;
       }
 
-      visibleClasses.forEach((cls) => {
+      const sliceClasses = visibleClasses.slice(0, classesLimit);
+
+      sliceClasses.forEach((cls) => {
         const realIndex = classes.findIndex((c) => c.id === cls.id);
         const isCollapsed = Boolean(cls.collapsed);
 
-        const thumbsHtml = cls.samples.length
-          ? cls.samples.map((s, sIdx) => `
-              <div class="relative shrink-0 w-12 h-12 rounded-lg overflow-hidden border border-slate-200 bg-white">
-                <img src="${s.dataUrl}" alt="ตัวอย่าง" class="w-full h-full object-cover" />
-                <button type="button" data-del-sample="${sIdx}" data-class-id="${cls.id}"
-                  aria-label="ลบรูป"
-                  class="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-slate-900/75 text-white text-[10px] leading-none flex items-center justify-center">
-                  ×
-                </button>
-              </div>
-            `).join('')
-          : `<div class="text-[11px] text-slate-400 py-1">ยังไม่มีภาพตัวอย่างในกลุ่มนี้</div>`;
-
         const card = document.createElement('div');
+        card.setAttribute('data-class-card', cls.id);
         card.className = 'bg-slate-50/80 border border-slate-200 rounded-xl p-3 space-y-2.5';
 
         card.innerHTML = `
@@ -805,11 +791,11 @@
             </button>
             <input type="text" value="${escapeHtml(cls.name)}" data-rename-id="${cls.id}" placeholder="ชื่อสินค้า"
               class="flex-1 min-w-0 text-xs sm:text-sm font-semibold text-slate-900 bg-white focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-lg px-2.5 py-1.5 outline-none transition" />
-            <span class="text-[11px] font-bold px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+            <span data-badge-price class="text-[11px] font-bold px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
               ${formatBaht(cls.basePrice)}
             </span>
-            <span class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-white text-slate-600 border border-slate-200 shrink-0">
-              ${cls.samples.length} รูป
+            <span data-badge-count class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-white text-slate-600 border border-slate-200 shrink-0">
+              ${cls.embeddings.length} ตัวอย่าง
             </span>
             ${classes.length > 2 ? `
               <button type="button" data-delete-class="${cls.id}"
@@ -827,17 +813,19 @@
             </div>
 
             <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60">
-              <span class="text-[11px] text-slate-500 truncate">อัปโหลดไฟล์หรือลบรูปตัวอย่าง:</span>
-              <label class="cursor-pointer shrink-0">
-                <input type="file" accept="image/*" multiple data-upload-class="${cls.id}" class="hidden" />
-                <div class="text-center py-1.5 px-2.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-semibold transition">
-                  อัปโหลดรูปภาพ
-                </div>
-              </label>
-            </div>
-
-            <div class="thumb-strip flex items-center gap-1.5 overflow-x-auto pb-0.5">
-              ${thumbsHtml}
+              <span data-detail-count class="text-[11px] text-slate-500 truncate">มีฟีเจอร์แล้ว ${cls.embeddings.length} ตัวอย่าง</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-clear-samples="${cls.id}"
+                  class="py-1.5 px-2 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 text-[11px] font-medium transition">
+                  ล้างฟีเจอร์
+                </button>
+                <label class="cursor-pointer">
+                  <input type="file" accept="image/*" multiple data-upload-class="${cls.id}" class="hidden" />
+                  <div class="text-center py-1.5 px-2.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-semibold transition">
+                    อัปโหลดรูปเพิ่ม
+                  </div>
+                </label>
+              </div>
             </div>
           </div>
         `;
@@ -846,22 +834,35 @@
 
         card.querySelector(`[data-toggle-card="${cls.id}"]`).addEventListener('click', () => {
           cls.collapsed = !cls.collapsed;
-          renderClasses();
+          const body = card.querySelector(`[data-card-body="${cls.id}"]`);
+          const btn = card.querySelector(`[data-toggle-card="${cls.id}"]`);
+          if (body) body.classList.toggle('hidden', cls.collapsed);
+          if (btn) btn.textContent = cls.collapsed ? '+' : '−';
         });
 
         card.querySelector(`[data-rename-id="${cls.id}"]`).addEventListener('input', (e) => {
           cls.name = e.target.value.trim() || `สินค้าที่ ${(realIndex >= 0 ? realIndex : 0) + 1}`;
-          renderConfidenceBars();
-          renderAssignClassSearchResults();
           syncLatestPredictionPrice();
+          renderAssignClassSearchResults();
         });
 
         card.querySelector(`[data-price-id="${cls.id}"]`).addEventListener('input', (e) => {
           cls.basePrice = Math.max(0, Number(e.target.value) || 0);
+          refreshSingleClassSummary(cls);
           syncLatestPredictionPrice();
-          renderConfidenceBars();
           renderAssignClassSearchResults();
         });
+
+        const clearSamplesBtn = card.querySelector(`[data-clear-samples="${cls.id}"]`);
+        if (clearSamplesBtn) {
+          clearSamplesBtn.addEventListener('click', () => {
+            cls.embeddings = [];
+            refreshSingleClassSummary(cls);
+            renderAssignClassSearchResults();
+            updateTrainButton();
+            setStatus(`ล้างฟีเจอร์ทั้งหมดของ "${cls.name}" แล้ว`);
+          });
+        }
 
         const delClassBtn = card.querySelector(`[data-delete-class="${cls.id}"]`);
         if (delClassBtn) {
@@ -871,7 +872,6 @@
             stopLivePrediction();
             renderClasses();
             renderConfidenceBars();
-            renderAssignClassSearchResults();
             updateBadge();
             updateTrainButton();
           });
@@ -886,29 +886,34 @@
             return;
           }
           for (const file of files) {
-            await addImageFileToClass(cls, file);
+            await addImageFileEmbeddingToClass(cls, file);
           }
           uploadInput.value = '';
-          renderClasses();
+          refreshSingleClassSummary(cls);
+          renderAssignClassSearchResults();
           updateTrainButton();
-        });
-
-        card.querySelectorAll(`[data-del-sample][data-class-id="${cls.id}"]`).forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const idx = Number(btn.getAttribute('data-del-sample'));
-            cls.samples.splice(idx, 1);
-            renderClasses();
-            updateTrainButton();
-          });
+          setStatus(`เพิ่มฟีเจอร์จาก ${files.length} รูปเข้า "${cls.name}" แล้ว`);
         });
       });
+
+      if (visibleClasses.length > classesLimit) {
+        const moreBtn = document.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'w-full py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition';
+        moreBtn.textContent = `แสดงสินค้าเพิ่มอีก ${Math.min(PAGE_SIZE, visibleClasses.length - classesLimit)} รายการ (จาก ${visibleClasses.length})`;
+        moreBtn.addEventListener('click', () => {
+          classesLimit += PAGE_SIZE;
+          renderClasses();
+        });
+        els.classesContainer.appendChild(moreBtn);
+      }
 
       renderAssignClassSearchResults();
       updateTrainButton();
     }
 
     function updateTrainButton() {
-      const classesWithData = classes.filter((c) => c.samples.length > 0).length;
+      const classesWithData = classes.filter((c) => c.embeddings.length > 0).length;
       els.trainBtn.disabled = !(isModelReady && classesWithData >= 2);
     }
 
@@ -954,24 +959,6 @@
       els.toggleCameraBtn.textContent = 'เปิด/ปิดกล้อง';
     }
 
-    function captureDataUrlFromVideo(maxSize = 128) {
-      const vw = els.webcam.videoWidth || 640;
-      const vh = els.webcam.videoHeight || 480;
-      const scale = Math.min(maxSize / vw, maxSize / vh, 1);
-      const cw = Math.max(1, Math.round(vw * scale));
-      const ch = Math.max(1, Math.round(vh * scale));
-
-      els.captureCanvas.width = cw;
-      els.captureCanvas.height = ch;
-      const ctx = els.captureCanvas.getContext('2d');
-      if (facingMode === 'user') {
-        ctx.translate(cw, 0);
-        ctx.scale(-1, 1);
-      }
-      ctx.drawImage(els.webcam, 0, 0, cw, ch);
-      return els.captureCanvas.toDataURL('image/jpeg', 0.65);
-    }
-
     function extractEmbeddingFromElement(imgEl) {
       return tf.tidy(() => {
         const activation = mobilenetModel.infer(imgEl, true);
@@ -981,23 +968,22 @@
       });
     }
 
-    function capturePhotoToTray() {
+    function captureEmbeddingToQueue() {
       if (!isModelReady) {
         setStatus('รอโมเดล MobileNet โหลดเสร็จก่อนครับ', true);
         return;
       }
       if (!stream || !els.webcam.videoWidth) {
-        setStatus('กรุณากด "เปิด/ปิดกล้อง" ก่อนถ่ายภาพครับ', true);
+        setStatus('กรุณากด "เปิด/ปิดกล้อง" ก่อนเก็บฟีเจอร์ครับ', true);
         return;
       }
-      const dataUrl = captureDataUrlFromVideo(128);
       const emb = extractEmbeddingFromElement(els.webcam);
-      capturedQueue.push({ dataUrl, embedding: emb });
-      renderCapturedTray();
-      setStatus(`ถ่ายภาพเก็บแล้ว (${capturedQueue.length} รูปในถาด)`);
+      queuedEmbeddings.push(emb);
+      updateQueueCountOnly();
+      setStatus(`เก็บฟีเจอร์แล้ว (${queuedEmbeddings.length} ตัวอย่างรอลงกลุ่ม)`);
     }
 
-    async function predictFromSourceElement(sourceEl, previewDataUrl = null) {
+    async function predictFromSourceElement(sourceEl, isFromFile = false) {
       if (!isModelReady) {
         setStatus('รอโมเดล MobileNet โหลดเสร็จก่อนครับ', true);
         return null;
@@ -1011,7 +997,7 @@
       const result = await classifier.predictClass(activation, 5);
       activation.dispose();
 
-      applyPredictionResult(result, previewDataUrl);
+      applyPredictionResult(result, isFromFile);
       return result;
     }
 
@@ -1020,39 +1006,25 @@
         setStatus('กรุณากด "เปิด/ปิดกล้อง" ก่อนถ่ายภาพนิ่งครับ', true);
         return;
       }
-      const snapUrl = captureDataUrlFromVideo(320);
-      const snapImg = new Image();
-      snapImg.onload = async () => {
-        const res = await predictFromSourceElement(snapImg, snapUrl);
-        if (res && latestPrediction) {
-          const pct = Math.round(latestPrediction.confidence * 100);
-          if (latestPrediction.isConfident) {
-            setStatus(`ถ่ายภาพนิ่งแล้ว: ${latestPrediction.name} (${formatBaht(latestPrediction.price)} • ${pct}%)`);
-          } else {
-            setStatus(`ความมั่นใจ ${pct}% (ต่ำกว่าเกณฑ์ ${Math.round(confidenceThreshold * 100)}%) ลองจัดมุมใหม่ครับ`, true);
-          }
+      const res = await predictFromSourceElement(els.webcam, false);
+      if (res && latestPrediction) {
+        const pct = Math.round(latestPrediction.confidence * 100);
+        if (latestPrediction.isConfident) {
+          setStatus(`ถ่ายนิ่งแล้ว: ${latestPrediction.name} (${formatBaht(latestPrediction.price)} • ${pct}%)`);
+        } else {
+          setStatus(`ความมั่นใจ ${pct}% (ต่ำกว่าเกณฑ์ ${Math.round(confidenceThreshold * 100)}%) ลองจัดมุมใหม่ครับ`, true);
         }
-      };
-      snapImg.src = snapUrl;
+      }
     }
 
-    function addImageFileToClass(cls, file) {
+    function addImageFileEmbeddingToClass(cls, file) {
       return new Promise((resolve) => {
         const reader = new FileReader();
         reader.onload = (ev) => {
           const img = new Image();
           img.onload = () => {
-            const canvas = document.createElement('canvas');
-            const maxSize = 128;
-            const scale = Math.min(maxSize / img.width, maxSize / img.height, 1);
-            canvas.width = Math.max(1, Math.round(img.width * scale));
-            canvas.height = Math.max(1, Math.round(img.height * scale));
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.68);
-
             const emb = extractEmbeddingFromElement(img);
-            cls.samples.push({ dataUrl, embedding: emb });
+            cls.embeddings.push(emb);
             resolve();
           };
           img.src = ev.target.result;
@@ -1069,9 +1041,10 @@
 
       let added = 0;
       classes.forEach((cls) => {
-        cls.samples.forEach((s) => {
-          if (s.embedding && Array.isArray(s.embedding.data) && Array.isArray(s.embedding.shape)) {
-            const tensor = tf.tensor(s.embedding.data, s.embedding.shape);
+        const list = Array.isArray(cls.embeddings) ? cls.embeddings : [];
+        list.forEach((emb) => {
+          if (emb && Array.isArray(emb.data) && Array.isArray(emb.shape)) {
+            const tensor = tf.tensor(emb.data, emb.shape);
             classifier.addExample(tensor, cls.id);
             tensor.dispose();
             added += 1;
@@ -1084,7 +1057,7 @@
     async function trainModel() {
       const total = rebuildKnnFromClasses();
       if (total < 2) {
-        setStatus('ต้องมีภาพตัวอย่างอย่างน้อย 2 ภาพในอย่างน้อย 2 กลุ่มก่อนฝึกสอนครับ', true);
+        setStatus('ต้องมีฟีเจอร์ตัวอย่างอย่างน้อย 2 ตัวอย่างในอย่างน้อย 2 กลุ่มก่อนฝึกสอนครับ', true);
         return false;
       }
       isTrained = true;
@@ -1110,7 +1083,7 @@
           const activation = mobilenetModel.infer(els.webcam, true);
           const result = await classifier.predictClass(activation, 5);
           activation.dispose();
-          applyPredictionResult(result, null);
+          applyPredictionResult(result, false);
         } catch (err) {}
       }, 450);
     }
@@ -1126,7 +1099,7 @@
       els.toggleLivePredictBtn.className = 'text-xs font-semibold py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition';
     }
 
-    function applyPredictionResult(result, previewDataUrl = null) {
+    function applyPredictionResult(result, isFromFile = false) {
       if (!result || !result.confidences) return;
       renderConfidenceBars(result.confidences);
 
@@ -1145,8 +1118,7 @@
 
       renderLatestPredictionUI();
 
-      if (previewDataUrl) {
-        els.testImagePreview.src = previewDataUrl;
+      if (isFromFile) {
         els.testImagePreviewBox.classList.remove('hidden');
         const pct = Math.round(bestScore * 100);
         els.testImageResult.textContent = latestPrediction.isConfident
@@ -1169,25 +1141,24 @@
       reader.onload = (ev) => {
         const img = new Image();
         img.onload = async () => {
-          await predictFromSourceElement(img, ev.target.result);
+          await predictFromSourceElement(img, true);
         };
         img.src = ev.target.result;
       };
       reader.readAsDataURL(file);
     }
 
-    function buildSerializablePayload(omitThumbnails = false) {
+    // Export / Save strictly without thumbnail images
+    function buildLitePayload() {
       return {
-        version: 4,
+        version: 5,
+        noThumbnails: true,
         savedAt: new Date().toISOString(),
         classes: classes.map((c) => ({
           id: c.id,
           name: c.name,
           basePrice: Math.max(0, Number(c.basePrice) || 0),
-          samples: c.samples.map((s) => ({
-            dataUrl: omitThumbnails ? '' : s.dataUrl,
-            embedding: s.embedding
-          }))
+          embeddings: Array.isArray(c.embeddings) ? c.embeddings : []
         }))
       };
     }
@@ -1196,25 +1167,36 @@
       if (!payload || !Array.isArray(payload.classes) || payload.classes.length < 2) {
         throw new Error('รูปแบบข้อมูลโมเดลไม่ถูกต้อง');
       }
-      classes = payload.classes.map((c, idx) => ({
-        id: c.id || `class_loaded_${idx}_${Date.now()}`,
-        name: c.name || `สินค้าที่ ${idx + 1}`,
-        basePrice: Math.max(0, Number(c.basePrice ?? c.price ?? 0) || 0),
-        samples: Array.isArray(c.samples) ? c.samples : [],
-        collapsed: payload.classes.length > 4
-      }));
+      classes = payload.classes.map((c, idx) => {
+        // Support both new `embeddings` and older `samples` format while dropping thumbnails
+        const rawEmbs = Array.isArray(c.embeddings)
+          ? c.embeddings
+          : Array.isArray(c.samples)
+            ? c.samples.map((s) => s && s.embedding).filter(Boolean)
+            : [];
+        return {
+          id: c.id || `class_loaded_${idx}_${Date.now()}`,
+          name: c.name || `สินค้าที่ ${idx + 1}`,
+          basePrice: Math.max(0, Number(c.basePrice ?? c.price ?? 0) || 0),
+          embeddings: rawEmbs,
+          collapsed: true
+        };
+      });
       classCounter = Math.max(classCounter, classes.length);
+      classesLimit = PAGE_SIZE;
+      assignLimit = PAGE_SIZE;
       renderClasses();
+
       const added = rebuildKnnFromClasses();
       if (added >= 2) {
         isTrained = true;
         updateBadge();
         renderConfidenceBars();
-        setStatus(`โหลดโมเดลสำเร็จ (${added} ตัวอย่าง) พร้อมใช้งานแล้ว`);
+        setStatus(`โหลดโมเดลสำเร็จ (${added} ตัวอย่าง • ไม่เก็บรูปย่อ) พร้อมใช้งานแล้ว`);
       } else {
         isTrained = false;
         updateBadge();
-        setStatus('โหลดรายชื่อสินค้าและราคาสำเร็จ แต่ยังไม่มีภาพตัวอย่างเพียงพอ');
+        setStatus('โหลดรายชื่อสินค้าและราคาสำเร็จ แต่ยังไม่มีฟีเจอร์เพียงพอ');
       }
     }
 
@@ -1245,11 +1227,11 @@
 
     async function saveToBrowser(silent = false) {
       try {
-        const payload = buildSerializablePayload(false);
+        const payload = buildLitePayload();
         await dbPutModel(payload);
         await refreshStorageInfo();
         if (!silent) {
-          setStatus('บันทึกข้อมูลสินค้า ราคา และโมเดลลงเบราว์เซอร์แล้ว');
+          setStatus('บันทึกข้อมูลสินค้า ราคา และฟีเจอร์ลงเบราว์เซอร์แล้ว (ไม่เก็บรูปย่อ)');
         }
         return true;
       } catch (err) {
@@ -1276,19 +1258,18 @@
     }
 
     function exportToJsonFile() {
-      const omitThumbs = Boolean(els.omitThumbnailsExportCheckbox.checked);
-      const payload = buildSerializablePayload(omitThumbs);
+      const payload = buildLitePayload();
       const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
       a.href = url;
-      a.download = `retail-model${omitThumbs ? '-lite' : ''}-${stamp}.json`;
+      a.download = `retail-model-lite-${stamp}.json`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      setStatus(`ดาวน์โหลดไฟล์ .json ${omitThumbs ? '(แบบไม่แนบรูปย่อ)' : ''} เรียบร้อยแล้ว`);
+      setStatus('ดาวน์โหลดไฟล์ .json (โหมดไม่เก็บรูปย่อ) เรียบร้อยแล้ว');
     }
 
     async function refreshStorageInfo() {
@@ -1298,12 +1279,15 @@
           els.storageInfo.textContent = 'ยังไม่มีข้อมูลที่บันทึกในเบราว์เซอร์ (IndexedDB)';
           return;
         }
-        const totalSamples = (record.classes || []).reduce((sum, c) => sum + ((c.samples && c.samples.length) || 0), 0);
+        const totalSamples = (record.classes || []).reduce(
+          (sum, c) => sum + ((c.embeddings && c.embeddings.length) || (c.samples && c.samples.length) || 0),
+          0
+        );
         const approxBytes = new Blob([JSON.stringify(record)]).size;
         const sizeLabel = approxBytes >= 1024 * 1024
           ? `${(approxBytes / (1024 * 1024)).toFixed(2)} MB`
           : `${(approxBytes / 1024).toFixed(1)} KB`;
-        els.storageInfo.textContent = `บันทึกแล้ว (${totalSamples} ภาพ • ${sizeLabel})`;
+        els.storageInfo.textContent = `บันทึกแล้ว (${classes.length} สินค้า • ${totalSamples} ตัวอย่าง • ${sizeLabel})`;
       } catch (err) {
         els.storageInfo.textContent = 'ไม่สามารถตรวจสอบพื้นที่จัดเก็บได้';
       }
@@ -1333,16 +1317,16 @@
       });
 
       els.snapPhotoBtn.addEventListener('click', () => {
-        capturePhotoToTray();
+        captureEmbeddingToQueue();
       });
 
       const startHoldSnap = (e) => {
         e.preventDefault();
         if (!isModelReady) return setStatus('รอโมเดล MobileNet โหลดเสร็จก่อนครับ', true);
-        if (!stream) return setStatus('กรุณากด "เปิด/ปิดกล้อง" ก่อนถ่ายภาพครับ', true);
-        capturePhotoToTray();
+        if (!stream) return setStatus('กรุณากด "เปิด/ปิดกล้อง" ก่อนเก็บฟีเจอร์ครับ', true);
+        captureEmbeddingToQueue();
         clearInterval(holdInterval);
-        holdInterval = setInterval(() => capturePhotoToTray(), 250);
+        holdInterval = setInterval(() => captureEmbeddingToQueue(), 250);
       };
       const stopHoldSnap = () => {
         if (holdInterval) {
@@ -1376,27 +1360,31 @@
       });
 
       els.clearCapturedBtn.addEventListener('click', () => {
-        capturedQueue = [];
-        renderCapturedTray();
-        setStatus('ล้างรูปในถาดเรียบร้อยแล้ว');
+        queuedEmbeddings = [];
+        updateQueueCountOnly();
+        setStatus('ล้างฟีเจอร์ที่เก็บไว้เรียบร้อยแล้ว');
       });
 
       els.assignSearchInput.addEventListener('input', () => {
+        assignLimit = PAGE_SIZE;
         renderAssignClassSearchResults();
       });
 
       els.clearAssignSearchBtn.addEventListener('click', () => {
         els.assignSearchInput.value = '';
+        assignLimit = PAGE_SIZE;
         renderAssignClassSearchResults();
         els.assignSearchInput.focus();
       });
 
       els.classFilterInput.addEventListener('input', () => {
+        classesLimit = PAGE_SIZE;
         renderClasses();
       });
 
       els.clearClassFilterBtn.addEventListener('click', () => {
         els.classFilterInput.value = '';
+        classesLimit = PAGE_SIZE;
         renderClasses();
         els.classFilterInput.focus();
       });
@@ -1427,7 +1415,8 @@
       });
 
       els.addClassBtn.addEventListener('click', () => {
-        classes.push(createClassItem());
+        const item = createClassItem();
+        classes.unshift(item);
         renderClasses();
         renderConfidenceBars();
       });
@@ -1502,7 +1491,7 @@
       ];
       bindGlobalEvents();
       renderClasses();
-      renderCapturedTray();
+      updateQueueCountOnly();
       renderConfidenceBars();
       renderCart();
       updateBadge();
@@ -1537,9 +1526,9 @@
         }
 
         if (restoredFromLocal && isTrained) {
-          setStatus('กู้คืนข้อมูลสินค้า ราคา และโมเดลเรียบร้อย พร้อมใช้งานแล้ว!');
+          setStatus('กู้คืนข้อมูลสินค้า ราคา และฟีเจอร์เรียบร้อย พร้อมใช้งานแล้ว!');
         } else {
-          setStatus('พร้อมใช้งาน! เปิดกล้องหรืออัปโหลดภาพเพื่อเริ่มเก็บข้อมูลได้เลย');
+          setStatus('พร้อมใช้งาน! เปิดกล้องหรืออัปโหลดภาพเพื่อเริ่มเก็บฟีเจอร์ได้เลย');
         }
       } catch (err) {
         setStatus('โหลดโมเดล TensorFlow.js / MobileNet ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ต', true);
